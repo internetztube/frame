@@ -46,6 +46,17 @@ static void error(int code, const char *msg) {
   json(code, doc);
 }
 
+// Every request has to be addressed to the frame itself (its IP or eink-frame-xxxx.local). A website that
+// points its own name at the frame's address (DNS rebinding) would otherwise read and change everything here
+// from a visitor's browser. Other websites can't write either way: a PUT from another origin needs a CORS
+// preflight, and only a DEV_CORS build answers that.
+static bool ours() {
+  String host = server.hostHeader();
+  if (host == WiFi.localIP().toString() || host.equalsIgnoreCase(apName + ".local")) return true;
+  error(403, "not addressed to this frame");
+  return false;
+}
+
 void webInit() {
   MDNS.begin(apName.c_str());
   MDNS.addService("http", "tcp", 80);
@@ -56,11 +67,13 @@ void webInit() {
 #endif
 
   server.on("/", HTTP_GET, []() {
+    if (!ours()) return;
     server.sendHeader("Content-Encoding", "gzip");
     server.send_P(200, "text/html", (const char *)UI_HTML_GZ, sizeof(UI_HTML_GZ));
   });
 
   server.on("/api/status", HTTP_GET, []() {
+    if (!ours()) return;
     JsonDocument doc;
     doc["name"] = apName;
     doc["ip"] = WiFi.localIP().toString();
@@ -80,8 +93,9 @@ void webInit() {
     json(200, doc);
   });
 
-  server.on("/api/config", HTTP_GET, sendConfig);
+  server.on("/api/config", HTTP_GET, []() { if (ours()) sendConfig(); });
   server.on("/api/battery", HTTP_GET, []() { // unix time,mV every 15 min, oldest first
+    if (!ours()) return;
     String csv;
     for (const char *name : {"/battery.old.csv", "/battery.csv"}) {
       File f = LittleFS.open(name);
@@ -90,6 +104,7 @@ void webInit() {
     server.send(200, "text/csv", csv);
   });
   server.on("/api/config", HTTP_PUT, []() {
+    if (!ours()) return;
     stayAwake(300000);
     JsonDocument doc;
     if (deserializeJson(doc, server.arg("plain")) || !doc.is<JsonObject>()) return error(400, "invalid json");
@@ -110,15 +125,15 @@ void webInit() {
   // browser has to say the request comes from this very address (Origin), and that address has to be ours
   // (no DNS rebinding). Scripts use the serial command or the button.
   server.on("/api/factory", HTTP_PUT, []() {
-    String host = server.hostHeader();
-    bool ours = host == WiFi.localIP().toString() || host.equalsIgnoreCase(apName + ".local");
-    if (!ours || server.header("Origin") != "http://" + host) return error(403, "only from the frame's own page");
+    if (!ours()) return;
+    if (server.header("Origin") != "http://" + server.hostHeader()) return error(403, "only from the frame's own page");
     server.send(204);
     delay(300); // let the answer go out
     factoryReset();
   });
 
   server.on("/api/bg", HTTP_PUT, []() {
+    if (!ours()) return;
     String app = server.arg("app");
     for (char c : app)
       if (!isalnum(c)) return error(400, "bad app name"); // it ends up in a file path
@@ -146,6 +161,7 @@ void webInit() {
   });
 
   server.on("/api/screen", HTTP_GET, []() {
+    if (!ours()) return;
     stayAwake(300000); // the control panel polls this: open means live
     server.sendHeader("X-Rotation", String(epd.getRotation())); // 90 / 270: the buffer is 480 x 800
     server.send_P(200, "application/octet-stream", (const char *)epd.getBuffer(), FRAME_BYTES);
