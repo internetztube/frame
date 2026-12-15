@@ -373,13 +373,22 @@ static Fields fields(int f, int deps, int colW) {
   return fl;
 }
 
-// every destination in full at font f? Cut names are hard to read
-static bool whole(int f, int deps, int colW) {
-  int room = fields(f, deps, colW).dest;
-  for (int i = 0; i < rowCount; i++)
-    if (textW(rows[i].towards, f) > room) return false;
-  return true;
+// the destination as it fits: "Michelbeuern - AKH" without its second half if there is no room for both
+static const char *dest(const Row &r, int f, int room) {
+  static char t[sizeof(r.towards)];
+  strlcpy(t, r.towards, sizeof(t));
+  char *dash = strstr(t, " - ");
+  if (dash && textW(t, f) > room) *dash = 0;
+  return t;
 }
+
+// how many destinations don't fit in full at font f? Cut names are hard to read
+static int cut(int f, int deps, int colW) {
+  int room = fields(f, deps, colW).dest, n = 0;
+  for (int i = 0; i < rowCount; i++) n += textW(dest(rows[i], f, room), f) > room;
+  return n;
+}
+static bool whole(int f, int deps, int colW) { return !cut(f, deps, colW); }
 
 // the departures, flowing down the columns; with several stations their name heads their rows.
 // draw = false: only check whether all rows fit (for the auto size)
@@ -428,7 +437,7 @@ static bool rows_(int f, int deps, int cols, int colW, int top, int bottom, bool
         int fieldR = right - (deps - 1 - k) * fl.dep; // right edge of field k
         tabular(m, f, fieldR, y);
       }
-      text(r.towards, f, x + fl.line, y, fl.dest);
+      text(dest(r, f, fl.dest), f, x + fl.line, y, fl.dest);
     }
     y += rowH;
   }
@@ -498,11 +507,13 @@ static void render() {
   // Auto: the picked columns are a maximum. Fewer when that is the only way to bigger type with whole
   // destination names: two columns in portrait cut every name ("Heili", "Hütte") and left half the panel empty
   if (!size) {
-    int best = -1, bestCols = cols;
+    int best = -1, bestCols = cols, least = rowCount + 1;
     for (int n = cols; n >= 1; n--) {
       int w = (sw - 2 * margin - gap * (n - 1)) / n, s = 4;
       while (s >= 2 && !(rows_(s, deps, n, w, top, bottom - height(shown) - 4, false) && whole(s, deps, w))) s--;
-      if (s > best) best = s, bestCols = n; // nothing fits whole anywhere: the picked columns stay
+      if (s >= 2 && s > best) best = s, bestCols = n;
+      // nothing fits whole anywhere (one long name is enough): the layout that cuts the fewest
+      if (best < 0 && rows_(2, deps, n, w, top, bottom - 4, false) && cut(2, deps, w) < least) least = cut(2, deps, w), bestCols = n;
     }
     cols = bestCols, colW = (sw - 2 * margin - gap * (cols - 1)) / cols;
   }
