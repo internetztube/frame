@@ -21,6 +21,9 @@ int fr24CreditsToday(); // flights.cpp
 extern int motion;      // main.cpp
 extern uint32_t motionEdges;
 extern int motionMv, sleepMvMin, sleepMvMax;
+extern const char *awakeWhy;
+extern uint32_t awakeUntil, sleptMs;
+extern bool usbPowered;
 bool motionStuck();
 
 static void json(int code, const JsonDocument &doc) {
@@ -87,6 +90,10 @@ void webInit() {
     doc["tempC"] = (int)temperatureRead(); // the chip, there is no sensor on the cell
     doc["motion"] = motion;                  // 1 motion, 0 rest
     doc["motionMv"] = motionMv;              // KEY1 pin voltage
+    // why it is awake right now, and how much of its life it slept
+    doc["awake"] = usbPowered ? "computer on usb" : awakeWhy;
+    doc["awakeForS"] = max(0, (int)(awakeUntil - millis()) / 1000);
+    doc["sleptS"] = sleptMs / 1000;
     doc["sleepMv"] = String(sleepMvMin) + "-" + String(sleepMvMax); // what it read while asleep
     doc["motionEdges"] = motionEdges;
     doc["motionStuck"] = motionStuck();      // "motion" for 15 min straight: ignored, see main.cpp
@@ -105,7 +112,7 @@ void webInit() {
   });
   server.on("/api/config", HTTP_PUT, []() {
     if (!ours()) return;
-    stayAwake(300000);
+    stayAwake(300000, "web: settings saved");
     JsonDocument doc;
     if (deserializeJson(doc, server.arg("plain")) || !doc.is<JsonObject>()) return error(400, "invalid json");
     // merge, don't replace: a stale browser tab only overwrites the keys it actually changed
@@ -162,7 +169,7 @@ void webInit() {
 
   server.on("/api/screen", HTTP_GET, []() {
     if (!ours()) return;
-    stayAwake(300000); // the control panel polls this: open means live
+    stayAwake(300000, "web: control panel open"); // the control panel polls this: open means live
     server.sendHeader("X-Rotation", String(epd.getRotation())); // 90 / 270: the buffer is 480 x 800
     server.send_P(200, "application/octet-stream", (const char *)epd.getBuffer(), FRAME_BYTES);
   });

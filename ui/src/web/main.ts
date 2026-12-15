@@ -356,13 +356,24 @@ async function init() {
   // An open page keeps the frame live (every look at /api/screen buys it 5 min), so it can't fall asleep under
   // your hands. A tab in the background stops asking, or a forgotten tab would keep it awake for days; back in
   // front it looks at once and says so if the frame went to sleep meanwhile.
-  let lost = false
-  const look = () =>
-    document.hidden ||
+  // A visible tab nobody touches is a forgotten tab too (second monitor, phone on the table): after
+  // IDLE_MS without input the page stops asking and says so; any click or key takes it up again.
+  const IDLE_MS = 10 * 60000
+  let lost = false, used = Date.now(), paused = false
+  const look = () => {
+    if (document.hidden) return
+    if (Date.now() - used > IDLE_MS) {
+      if (!paused) (paused = true), note('Paused, so the frame can sleep. Click anywhere to go on.', 'error')
+      return
+    }
+    paused = false
     drawScreen().then(
       () => lost && ((lost = false), note('Connected again.', 'ok')),
       () => ((lost = true), note('The frame is asleep or out of reach. Move in front of it or press its button; this page reconnects by itself.', 'error')),
     )
+  }
+  for (const e of ['pointerdown', 'keydown', 'input', 'scroll'])
+    addEventListener(e, () => ((used = Date.now()), paused && (note(''), look())), { capture: true, passive: true })
   setInterval(look, 15000)
   document.addEventListener('visibilitychange', look)
 }

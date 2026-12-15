@@ -43,7 +43,7 @@ void saveConfig();
 void startApp();        // (re)start the app named in config["app"]
 void requestStartApp(); // same, but from loop(): for HTTP handlers, so the response goes out first
 void factoryReset();          // Wi-Fi, settings, maps: gone. Restarts into the setup
-void stayAwake(uint32_t ms); // power saver: keep Wi-Fi and the apps live for ms
+void stayAwake(uint32_t ms, const char *why = "other"); // power saver: keep Wi-Fi and the apps live for ms
 void netResult(bool ok);     // apps: a fetch worked / failed. The footer says "NO INTERNET" when they keep failing
 const char *netTrouble();    // "NO WI-FI", "NO INTERNET" or nullptr
 bool charging();             // display.cpp

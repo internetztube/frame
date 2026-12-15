@@ -8,6 +8,7 @@ It comes with four apps:
 - **flights**: a live map of the planes above you, with flight number and route
 - **transit**: Wiener Linien departure board for the stops and lines you pick
 - **news**: the current orf.at headlines
+- **debug**: every voltage and state on the panel (battery, sensor on battery and on USB, Wi-Fi, why it is awake). Never sleeps while shown, so it drains the battery: for finding faults, also from a photo
 - **online**: a plain "I'm on the Wi-Fi" screen
 
 The point of this repo is the fifth one: yours.

@@ -53,12 +53,15 @@ void transitStart();
 uint32_t transitTick();
 void newsStart();
 uint32_t newsTick();
+void debugStart();
+uint32_t debugTick();
 
 const App apps[] = {
     {"online", onlineStart, nullptr, true},
     {"flights", flightsStart, flightsTick, true},
     {"transit", transitStart, transitTick, true},
     {"news", newsStart, newsTick, true},
+    {"debug", debugStart, debugTick, true},
     {nullptr, nullptr, nullptr, false},
 };
 
@@ -184,6 +187,8 @@ static void handleSerial() {
 
 int motion = -1;          // 1 motion, 0 rest, -1 before the first read
 int motionMv = 0;         // last reading
+// debug app: what the sensor pin read, [on USB power][motion] = {lowest, highest}. Does the level shift with the charger on?
+int seenMv[2][2][2] = {{{9999, 0}, {9999, 0}}, {{9999, 0}, {9999, 0}}};
 int sleepMvMin = -1, sleepMvMax = -1; // range read during the last sleep: is the sensor seen there?
 uint32_t motionEdges = 0; // changes since boot
 
@@ -200,6 +205,8 @@ static void watchMotion() {
   motionMv = analogReadMilliVolts(PIN_MOTION);
   int limit = config["motionMv"] | MOTION_MV;
   int m = motionMv > limit + 100 ? 1 : motionMv < limit - 100 ? 0 : motion; // some hysteresis
+  int *seen = seenMv[charging()][m];
+  seen[0] = min(seen[0], motionMv), seen[1] = max(seen[1], motionMv);
   if (m == motion || m < 0) return;
   if (motion >= 0) motionEdges++;
   motion = m, motionSince = millis();
@@ -218,10 +225,13 @@ static void watchMotion() {
 #define AWAKE_MS 60000
 #define BUTTON_MS 300000
 
-static uint32_t awakeUntil = BUTTON_MS; // after boot: time for the control panel
+uint32_t awakeUntil = BUTTON_MS; // after boot: time for the control panel
 static uint32_t lastUpdate = 0;         // last app tick
 bool asleep = false;
-void stayAwake(uint32_t ms) {
+const char *awakeWhy = "start"; // who asked last, for /api/status: "why doesn't it sleep?"
+uint32_t sleptMs = 0;           // time spent asleep since boot
+void stayAwake(uint32_t ms, const char *why) {
+  awakeWhy = why;
   if ((int32_t)(millis() + ms - awakeUntil) > 0) awakeUntil = millis() + ms;
 }
 
@@ -271,6 +281,7 @@ static void idle() {
   // 0 dB (max ~1 V), the sensor never reads as motion. On USB it worked, the USB keeps them up
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
   sleepMvMin = 9999, sleepMvMax = 0;
+  uint32_t sleptAt = millis();
   // USB plugged in while asleep: no pin says so and the USB port is off
   // in light sleep. But the charger lifts the battery voltage at once (EE04: 3.99 -> 4.16 V), so watch that.
   // Calibration knob: USB_STEP_MV. ponytail: a nearly full cell rises less and may be missed
@@ -283,17 +294,18 @@ static void idle() {
     analogSetPinAttenuation(PIN_MOTION, ADC_11db); // and set again anyway
     watchMotion();
     sleepMvMin = min(sleepMvMin, motionMv), sleepMvMax = max(sleepMvMax, motionMv);
-    if (present()) { stayAwake(AWAKE_MS); break; }
-    if (digitalRead(PIN_BUTTON) == LOW) { stayAwake(BUTTON_MS); break; }
+    if (present()) { stayAwake(AWAKE_MS, "motion"); break; }
+    if (digitalRead(PIN_BUTTON) == LOW) { stayAwake(BUTTON_MS, "button"); break; }
     if (n % 8 == 0) { // every 2 s
       int mv = batteryMv(true);
-      if (mv - restMv >= USB_STEP_MV) { plugged = true; stayAwake(BUTTON_MS); break; }
+      if (mv - restMv >= USB_STEP_MV) { plugged = true; stayAwake(BUTTON_MS, "usb"); break; }
       if (n % 240 == 0) checkEmpty(); // once a minute
-      restMv = min(restMv, mv); // the cell only sinks while asleep; noise upwards must not move the reference
+      restMv = min(restMv + 5, mv); // follows slowly: charging lifts the cell by 40 mV in minutes, plugging in within seconds
     }
     if (millis() - lastUpdate >= every) break;
   }
   requestFull(); // after an hour of partials: clean the ghosting off (and flash: motion seen)
+  sleptMs += millis() - sleptAt;
   if ((int32_t)(millis() - awakeUntil) < 0) { // someone's there: say so right away, Wi-Fi takes a few s
     asleep = false;
     footerOverride = present() ? "MOTION - WAKING UP ..." : plugged ? "USB - WAKING UP ..." : "WAKING UP ...";
@@ -471,13 +483,13 @@ void loop() {
   }
   if (asleep && !sleepPending && !sleepy()) asleep = false, nextTick = millis(); // live again: redraw now
   if (app && app->tick && (int32_t)(millis() - nextTick) >= 0) nextTick = millis() + app->tick(), lastUpdate = millis();
-  if (present()) stayAwake(AWAKE_MS);
+  if (present()) stayAwake(AWAKE_MS, "motion");
   static uint32_t emptyAt = 0;
   if (millis() - emptyAt > 60000) emptyAt = millis(), checkEmpty();
   if (findD9) { // 0 V / 3.3 V, one second each; D9 is free on this board
     pinMode(8, OUTPUT);
     digitalWrite(8, (millis() / 1000) & 1);
-    stayAwake(1000);
+    stayAwake(1000, "find d9");
     if (millis() - findD9 > 600000) findD9 = 0, pinMode(8, INPUT);
   }
   logBattery();
