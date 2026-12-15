@@ -9,3 +9,4 @@ ui/src/web/main.js
 ui/src/web/main.css
 ui/screen-check.png
 .DS_Store
+.wrangler/
