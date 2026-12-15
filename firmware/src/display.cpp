@@ -129,6 +129,31 @@ void show(bool partial) {
 }
 
 // serial "panel": one full refresh, timed. ~4 s = fine; a few ms or 20 s = the panel doesn't answer (cable, S1/S2)
+// Gluing aid (serial "mat"): where the passepartout goes. The solid line is the edge of what the apps draw
+// (window minus 2 mm a side), the dotted one 1 mm further out is the cut of a mat that is 2 mm smaller than
+// the window setting (139 x 89 for 141 x 91). Glue so the solid line shows with the same gap all around.
+// The picture stays on the panel without power.
+void matGuide() {
+  int mx, my, w = epd._bbep.width, h = epd._bbep.height;
+  matInset(mx, my);
+  epd.fillScreen(BBEP_WHITE);
+  for (int i = 0; i < 2; i++) epd.drawRect(mx + i, my + i, w - 2 * (mx + i), h - 2 * (my + i), BBEP_BLACK);
+  const int o = 5; // 1 mm
+  for (int x = mx - o; x < w - mx + o; x += 4) epd.drawPixel(x, my - o, BBEP_BLACK), epd.drawPixel(x, h - my + o - 1, BBEP_BLACK);
+  for (int y = my - o; y < h - my + o; y += 4) epd.drawPixel(mx - o, y, BBEP_BLACK), epd.drawPixel(w - mx + o - 1, y, BBEP_BLACK);
+  epd.drawLine(w / 2 - 20, h / 2, w / 2 + 20, h / 2, BBEP_BLACK); // centre, and the middle of every side
+  epd.drawLine(w / 2, h / 2 - 20, w / 2, h / 2 + 20, BBEP_BLACK);
+  epd.drawLine(w / 2, my, w / 2, my + 14, BBEP_BLACK), epd.drawLine(w / 2, h - my - 15, w / 2, h - my - 1, BBEP_BLACK);
+  epd.drawLine(mx, h / 2, mx + 14, h / 2, BBEP_BLACK), epd.drawLine(w - mx - 15, h / 2, w - mx - 1, h / 2, BBEP_BLACK);
+  epd.setFont(FONT_8x8);
+  epd.setTextColor(BBEP_BLACK, BBEP_WHITE);
+  const char *t = "PASSEPARTOUT: SAME GAP ALL AROUND";
+  epd.setCursor(w / 2 - (int)strlen(t) * 4, h / 2 + 34);
+  epd.print(t);
+  requestFull();
+  show(false);
+}
+
 void panelTest() {
   uint32_t t = millis();
   epd.writePlane(PLANE_BOTH);

@@ -162,6 +162,7 @@ static void handleSerial() {
     restartPending = true;
   } else if (cmd == "dump") dumpFrame();
   else if (cmd == "panel") panelTest();
+  else if (cmd == "mat") app = nullptr, matGuide(); // stays until the next restart
   else if (cmd == "restart") restartPending = true;
   else if (cmd == "empty") showEmpty(20);  // the "battery empty" screen, back after 20 s
   else if (cmd == "hot") showStop(2, 20);  // the "too hot" screen
@@ -173,7 +174,7 @@ static void handleSerial() {
     config["app"] = cmd.substring(4);
     saveConfig();
     startApp();
-  } else Serial.printf("commands: portal | dump | panel | restart | empty | hot | nonet | factory | sleep | find d9 | app <id>  (motion: %d, %d mV)\n", motion, motionMv);
+  } else Serial.printf("commands: portal | dump | panel | mat | restart | empty | hot | nonet | factory | sleep | find d9 | app <id>  (motion: %d, %d mV)\n", motion, motionMv);
 }
 
 // --- motion sensor ----------------------------------------------------------------------

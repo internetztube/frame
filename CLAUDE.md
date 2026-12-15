@@ -47,7 +47,7 @@ The board's address is in the footer and in `firmware/serial.log` (`wifi ok, ip=
 Check both orientations when you touch a layout (`PUT /api/config` with `{"rotation": 0}` / `270`,
 `Content-Type: application/json`), and put the owner's setting back.
 
-Serial commands: `app <id>`, `dump`, `panel` (timed full refresh), `sleep`, `portal`, `restart`,
+Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until restart), `dump`, `panel` (timed full refresh), `sleep`, `portal`, `restart`,
 `empty` / `hot` (the stop screens, back after 20 s), `nonet` (footer says NO INTERNET until a fetch works),
 `factory` (erases everything).
 

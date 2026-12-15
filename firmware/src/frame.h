@@ -27,6 +27,7 @@ String footerNote(bool brief = false); // "ASLEEP 14:05, next 15:05 ..." or "LIV
 extern const char *footerOverride;    // shown instead, e.g. while waking up
 int footerW();
 void matInset(int &x, int &y);
+void matGuide();  // serial "mat": the passepartout outline, for gluing
 void panelTest(); // serial "panel": one timed full refresh
 int batteryMv(bool fresh = false);   // 0-ish: no battery
 int batteryPct();  // -1: no battery
