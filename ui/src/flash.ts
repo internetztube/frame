@@ -20,7 +20,11 @@ export async function flash(port: SerialPort, parts: Part[], progress: (percent:
         // written / total count compressed bytes, so scale them to the part's share
         reportProgress: (i, written, total) => progress(Math.floor((parts.slice(0, i).reduce((n, p) => n + p.data.length, 0) + parts[i].data.length * written / total) / sum * 100)) })
     } catch (e) { throw new Trouble('broke', e) }
-    await loader.after('hard_reset')
+    // not loader.after('hard_reset'): that only releases RTS without having pulled it, the frame stays in the bootloader
+    await transport.setDTR(false)
+    await transport.setRTS(true)
+    await new Promise((r) => setTimeout(r, 200))
+    await transport.setRTS(false)
   } finally { await transport.disconnect().catch(() => {}) }
 }
 
