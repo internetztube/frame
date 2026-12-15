@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software aufspielen · eink-frame</title>
+<meta name="description" content="Spiel die Software direkt aus dem Browser auf deinen Rahmen, über USB-C.">
+<link rel="icon" href="/icons/logo.svg">
+<link rel="stylesheet" href="/brand.css">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/flash/flash.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar"><a class="logo" href="/de/">eink-frame</a>
+  <nav><a href="https://github.com/internetztube/frame">GitHub</a><a href="/flash/" lang="en" hreflang="en">English</a></nav></div>
+</header>
+<main>
+  <div class="tool">
+    <h1>Anstecken. Klicken.&nbsp;Fertig.</h1>
+    <p class="lead">Damit kommt die aktuelle Software auf deinen Rahmen, direkt aus dem Browser. Du musst nichts installieren. Verwendest du ihn schon, bleiben dein WLAN und deine Einstellungen.</p>
+    <div id="tool">
+      <button id="go" type="submit" disabled>Rahmen auswählen</button>
+      <progress id="bar" max="100" value="0" aria-labelledby="status"></progress>
+      <p id="status" role="status">Steck den Rahmen mit einem USB-C-Kabel an diesen Computer und klick dann.</p>
+    </div>
+    <p id="unsupported" class="lead" hidden>Dieser Browser kann das nicht. Öffne die Seite in <strong>Chrome</strong> oder <strong>Edge</strong> an einem Computer. Am Handy und in Safari geht es nicht.</p>
+  </div>
+  <section>
+    <h2>So geht es</h2>
+    <div><ol class="do">
+<li><strong>Steck ihn an.</strong> Mit einem USB-C-Kabel, das auch Daten überträgt, nicht nur lädt.</li>
+<li><strong>Klick auf „Rahmen auswählen“.</strong> Ein kleines Fenster geht auf. Nimm den Eintrag, der mit „USB JTAG“ anfängt, und klick auf „Verbinden“.</li>
+<li><strong>Wart, bis „Fertig“ dasteht.</strong> Lass das Kabel so lange stecken.</li>
+</ol></div>
+  </section>
+  <section>
+    <h2>Er steht nicht in der Liste</h2>
+    <div><ol class="do">
+<li>Probier ein anderes USB-C-Kabel. Viele können nur laden.</li>
+<li>Steck den Rahmen ab und wieder an und klick noch einmal.</li>
+<li>Ein neuer Bausatz schläft vielleicht. Halt auf der Platine die Taste BOOT, drück einmal RESET und lass BOOT los. Klick noch einmal. Bleibt das Display danach, wie es ist, drück einmal RESET.</li>
+</ol></div>
+  </section>
+  <section>
+    <h2>Gut zu wissen</h2>
+    <div><ul>
+<li>Bei einem neuen Bausatz wird die mitgelieferte Software ersetzt.</li>
+<li>Es geht nichts für immer kaputt: Bricht es mittendrin ab, steck ihn an und fang von vorne an.</li>
+<li>Du hast eine eigene App gebaut? Das hier spielt das Original drüber. Deine Version bekommst du mit Claude Code oder <code>./flash.sh</code> wieder drauf.</li>
+</ul></div>
+  </section>
+</main>
+<footer><strong>frame.k4.at</strong></footer>
+</body>
+</html>

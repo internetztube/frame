@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load the software · eink-frame</title>
+<meta name="description" content="Put the software on your frame from the browser, over USB-C.">
+<link rel="icon" href="/icons/logo.svg">
+<link rel="stylesheet" href="/brand.css">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/flash/flash.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar"><a class="logo" href="/">eink-frame</a>
+  <nav><a href="https://github.com/internetztube/frame">GitHub</a><a href="/de/flash/" lang="de" hreflang="de">Deutsch</a></nav></div>
+</header>
+<main>
+  <div class="tool">
+    <h1>Plug in. Click.&nbsp;Done.</h1>
+    <p class="lead">This puts the current software on your frame, straight from the browser. Nothing to install. If you already use it, your Wi-Fi and your settings stay.</p>
+    <div id="tool">
+      <button id="go" type="submit" disabled>Choose the frame</button>
+      <progress id="bar" max="100" value="0" aria-labelledby="status"></progress>
+      <p id="status" role="status">Plug the frame into this computer with a USB-C cable, then click.</p>
+    </div>
+    <p id="unsupported" class="lead" hidden>This browser can’t do it. Open this page in <strong>Chrome</strong> or <strong>Edge</strong> on a computer. Phones and Safari don’t work.</p>
+  </div>
+  <section>
+    <h2>How it goes</h2>
+    <div><ol class="do">
+<li><strong>Plug it in.</strong> Use a USB-C cable that carries data, not one that only charges.</li>
+<li><strong>Click “Choose the frame”.</strong> A small window opens. Pick the entry that starts with “USB JTAG” and click “Connect”.</li>
+<li><strong>Wait until it says “Done”.</strong> Leave the cable in until then.</li>
+</ol></div>
+  </section>
+  <section>
+    <h2>It is not in the list</h2>
+    <div><ol class="do">
+<li>Try another USB-C cable. Many only charge.</li>
+<li>Unplug the frame, plug it in again, click again.</li>
+<li>A new kit may be asleep. On the board, hold the button BOOT, press RESET once, let go of BOOT. Click again. Afterwards press RESET once if the display stays as it is.</li>
+</ol></div>
+  </section>
+  <section>
+    <h2>Good to know</h2>
+    <div><ul>
+<li>On a new kit this replaces the software it came with.</li>
+<li>Nothing can break for good: if it stops halfway, plug it in and start over.</li>
+<li>You built your own app? This puts the original back over it. Load your version again with Claude Code or <code>./flash.sh</code>.</li>
+</ul></div>
+  </section>
+</main>
+<footer><strong>frame.k4.at</strong></footer>
+</body>
+</html>

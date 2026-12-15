@@ -9,6 +9,7 @@
     "screen": "node src/screen.ts",
     "brand": "node ../brand/build.ts",
     "build": "node build.ts",
+    "flasher": "node flasher.ts",
     "dev": "node build.ts dev"
   },
   "keywords": [],
@@ -24,6 +25,7 @@
     "@types/leaflet": "^1.9.22",
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",
+    "esptool-js": "^0.7.1",
     "jsqr": "^1.4.0",
     "pbf": "^5.2.0",
     "typescript": "^7.0.2"

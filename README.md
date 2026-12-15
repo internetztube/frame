@@ -17,7 +17,7 @@ Code, and it builds that for you.
 | 2 | **Motion sensor "AM312"** | Tiny. It wakes the frame when you walk past. The firmware expects one |
 | 3 | **Picture frame with a passepartout** | Opening 139 x 89 mm, deep enough for the battery. Another size works too: set it on the frame's web page |
 
-Also: a USB-C cable that carries data, a soldering iron for three wires, a Mac or Linux computer.
+Also: a USB-C cable that carries data, a soldering iron for three wires, a computer with Chrome or Edge.
 
 ### How to build it
 
@@ -32,7 +32,8 @@ Also: a USB-C cable that carries data, a soldering iron for three wires, a Mac o
    | OUT | KEY1 button, the pad that reads about 3.2 V when the button is not pressed |
 
 3. **Connect the battery.** Red to plus, black to minus. Check it twice.
-4. **Load the software.** Plug in USB-C, then do what [Hacking it](#hacking-it) says: one command, or let Claude Code do it.
+4. **Load the software.** Plug in USB-C, open [frame.k4.at/flash](https://frame.k4.at/flash/) in Chrome or Edge and
+   click the button. Updates work the same way; Wi-Fi and settings stay.
 5. **Put it in the frame**, sensor at the bottom, looking down. The serial command `mat` draws the outline of the
    passepartout on the display, so you can glue it on straight.
 
@@ -185,6 +186,9 @@ made on the first run).
 
 `site/` is the website: plain files, no build step. Put it on Cloudflare with `npx wrangler deploy` (`wrangler.jsonc` sets the
 domain `frame.k4.at`; use your own, or delete the `routes` line to get a workers.dev address).
+
+`site/flash/` puts the firmware on a frame from the browser (Web Serial, code in `ui/src/flash.ts`). After a firmware change:
+`cd firmware && pio run -e frame && cd ../ui && npm run flasher`, then deploy.
 
 `brand/` is the look of everything (website, control panel, Wi-Fi dialog, setup screens): black, white, one spot colour, dither
 instead of grey, Inter, line pictograms. After a change: `cd ui && npm run brand && npm run splash && npm run build`.

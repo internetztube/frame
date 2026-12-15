@@ -125,4 +125,6 @@ Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until
 - Website and leaflet advertise Wiener Linien and ORF only, plus "it can become anything"; the flights app exists but isn't advertised.
 - Website and README speak to somebody who has never seen the thing: short words, what it does for you first, then the buyer's guide
   (black block "Build your own", three things to buy, five steps), then help. The battery is part of the Seeed kit.
+- `/flash/` (Web Serial, esptool-js) writes bootloader, partitions, boot_app0 and app only, never NVS or LittleFS: Wi-Fi and
+  settings survive. The binaries in `site/flash/` are committed; `npm run flasher` refreshes them after a firmware change.
 - Help always starts with: plug in USB-C and wait a minute. Never mention buttons.

@@ -33,6 +33,18 @@ footer { border-top: 4px solid var(--ink); padding-top: 16px; padding-bottom: 56
 footer strong { white-space: nowrap; }
 footer span { max-width: 62ch; }
 
+/* /flash/: the status line has room for its longest text, so nothing below moves */
+.tool { padding: 64px 0 40px; }
+.tool h1 { font-size: clamp(44px, 7vw, 84px); }
+#tool { margin-top: 32px; max-width: 620px; }
+#go { font-size: 19px; min-height: 56px; padding: 14px 28px; }
+#go:disabled { background: var(--paper); color: var(--ink); }
+#bar { display: block; appearance: none; width: 100%; height: 20px; margin: 24px 0 12px; border: 3px solid var(--ink); background: var(--paper); }
+#bar::-webkit-progress-bar { background: var(--paper); }
+#bar::-webkit-progress-value { background: var(--ink); }
+#status { min-height: 4.7em; }
+[hidden] { display: none !important; }
+
 /* The frame: one bit, like the real panel. The checkbox is somebody walking past. */
 .frame { border: 16px solid var(--ink); padding: 36px 30px; background: var(--paper); position: relative; }
 .frame::after { content: ""; position: absolute; left: 50%; bottom: -25px; width: 20px; height: 20px; margin-left: -10px; background: var(--ink); border-radius: 50%; }
@@ -65,7 +77,7 @@ footer span { max-width: 62ch; }
 .list h3, .then { font-size: 22px; line-height: 1.25; letter-spacing: -.02em; margin-bottom: 6px; }
 .then { margin-top: 44px; }
 .do { margin: 0 0 24px; padding: 0; list-style: none; counter-reset: n; }
-.do li { counter-increment: n; display: block; position: relative; border-top: 1px solid var(--paper); padding: 11px 0 12px 40px; margin: 0; }
+.do li { counter-increment: n; display: block; position: relative; border-top: 1px solid currentColor; padding: 11px 0 12px 40px; margin: 0; }
 .do li::before { content: counter(n); position: absolute; left: 0; font-weight: 700; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
