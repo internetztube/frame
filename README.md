@@ -66,7 +66,7 @@ Charge it where you would charge a phone, not under a pillow and not in the sun.
 You need a Mac or Linux machine, a USB-C data cable, [PlatformIO](https://platformio.org/install/cli) and Node 24+.
 
 ```sh
-git clone https://github.com/internetztube/eink-frame.git && cd eink-frame
+git clone https://github.com/internetztube/frame.git && cd frame
 cd firmware && ./flash.sh        # builds and flashes over USB, backs up the stock flash once
 tail -f serial.log               # what the board says
 ```
