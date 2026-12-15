@@ -116,7 +116,8 @@ Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until
 
 ## Brand: "One bit"
 - What the panel can do is what the brand may do: ink `#111`, paper `#fff`, one spot colour `#d63900` (it stands for the motion
-  sensor: awake, attention). No grey tones: grey is a dither pattern. Inter in two weights. Pictograms are 24 x 24 pixel art.
+  sensor: awake, attention). No grey tones: grey is a dither pattern. Inter in two weights. Pictograms are normal line icons, round ends, ink plus one spot of colour
+  (pixel-art ones were tried and rejected); only the logo is pixels.
 - Signature of every surface: bold title left, value right, thick rule below (like the departure board). Logo: frame with its sensor dot.
 - One source, `brand/`: `brand.css` (website + control panel), `portal.css` (Wi-Fi dialog, on top of WiFiManager's styles),
   `build.ts` (pictograms, logo, generates `site/brand.css`, `site/icons/`, `firmware/src/portal.h`). Don't edit the generated files.

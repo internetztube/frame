@@ -15,7 +15,7 @@ li { margin-bottom: 10px; }
 ul:not(.signs) li::marker { content: "■  "; font-size: .6em; }
 .steps { list-style: none; padding: 0; margin: 0; }
 .steps li { display: grid; grid-template-columns: 72px 1fr; gap: 24px; padding: 0 0 28px; margin: 0; }
-.steps img { width: 72px; height: 72px; image-rendering: pixelated; }
+.steps img { width: 72px; height: 72px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; }
 dl { margin: 20px 0 0; }
 dl div { display: grid; grid-template-columns: 220px 1fr; gap: 4px 24px; border-top: 1px solid var(--ink); padding: 10px 0 12px; }

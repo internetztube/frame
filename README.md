@@ -160,7 +160,7 @@ made on the first run).
 domain `frame.k4.at`; use your own, or delete the `routes` line to get a workers.dev address).
 
 `brand/` is the look of everything (website, control panel, Wi-Fi dialog, setup screens): black, white, one spot colour, dither
-instead of grey, Inter, pixel pictograms. After a change: `cd ui && npm run brand && npm run splash && npm run build`.
+instead of grey, Inter, line pictograms. After a change: `cd ui && npm run brand && npm run splash && npm run build`.
 
 ## Credits
 

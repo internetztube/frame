@@ -1,30 +1,28 @@
-// The pictograms and the logo, drawn like on the panel: 24 x 24 pixels, one bit, no anti-aliasing.
-// "signal" parts become the one spot colour.
+// The logo, drawn like on the panel (24 x 24 pixels, one bit), and the line pictograms. Both use ink and the one spot colour.
 // Run: cd ui && npm run brand -> website files (site/) and the style of the Wi-Fi dialog (firmware/src/portal.h)
 import { createRequire } from 'node:module'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 const { createCanvas, Path2D } = createRequire(new URL('../ui/package.json', import.meta.url))('@napi-rs/canvas')
 
 type Part = { d: string; fill?: boolean; signal?: boolean; w?: number }
-const ring = { d: 'M12 1.500a10.500 10.500 0 1 0 .01 0z', signal: true }, bar = { d: 'M5 5l14 14', signal: true }
-const bat: Part[] = [{ d: 'M2 6h18v13H2z' }, { d: 'M21 10h2v5h-2z', fill: true }]
 export const icons: Record<string, Part[]> = {
   logo: [{ d: 'M5 1h14v20H5z' }, { d: 'M10 19h4v1h1v3h-1v1h-4v-1H9v-3h1z', fill: true, signal: true }],
-  charge: [...bat, { d: 'M12 8h2v1h-1v2h3v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v-1h1v-2H7v-1h1v-1h1v-1h1v-1h1v-1h1z', fill: true, signal: true }],
-  battery: [...bat, { d: 'M4 8h8v9H4z', fill: true }],
-  wifi: [{ d: 'M1 9Q12-3 23 9' }, { d: 'M4.500 13Q12 5 19.500 13' }, { d: 'M8 17q4-4 8 0' }, { d: 'M10 18h4v4h-4z', fill: true, signal: true }],
-  place: [{ d: 'M6 1h12v12H6z' }, { d: 'M10 12h4v4h-4z', fill: true, signal: true }, { d: 'M8 17l-4 6M16 17l4 6', signal: true, w: 1.6 }],
-  sleep: [{ d: 'M11 4A9 9 0 1 0 20.500 15 8 8 0 0 1 11 4z' }, { d: 'M15 2h7v2h-1v1h-1v1h-1v1h3v2h-7V7h1V6h1V5h1V4h-3z', fill: true, signal: true }],
-  clock: [{ d: 'M12 2a10 10 0 1 0 .01 0z' }, { d: 'M12 6v7h5', signal: true }],
-  warning: [{ d: 'M12 2.500L22.500 21.500H1.500z', signal: true }, { d: 'M11 9h2v6h-2zM11 17h2v2h-2z', fill: true }],
-  code: [{ d: 'M7 5l-6 7 6 7M17 5l6 7-6 7' }, { d: 'M14 3l-4 18', signal: true }],
-  chip: [{ d: 'M6 6h12v12H6z' }, { d: 'M10 10h4v4h-4z', fill: true, signal: true }, { d: 'M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4' }],
-  nofire: [{ d: 'M12 5c1 4 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-5 1 1 1 2 2 2 1-2 0-4 1-6z', w: 1.7 }, ring, bar],
-  nopierce: [{ d: 'M6 10h10v7H6z', w: 1.7 }, { d: 'M17 12h2v3h-2z', fill: true }, { d: 'M11 4v9', w: 1.7 }, ring, bar],
-  dry: [{ d: 'M2 14a10 8 0 0 1 20 0z' }, { d: 'M12 14v6a2.500 2.500 0 0 0 5 0' }, { d: 'M5 1h2v3H5zM11 1h2v3h-2zM17 1h2v3h-2z', fill: true, signal: true }],
-  indoor: [{ d: 'M1.500 12L12 2.500 22.500 12' }, { d: 'M5 10v12h14V10' }, { d: 'M10 15h4v7h-4z', fill: true, signal: true }],
-  fragile: [{ d: 'M6 2h12l-1 8a5 5 0 0 1-10 0z' }, { d: 'M12 15v7M7 22h10' }, { d: 'M13 2l-2 4 3 2-2 4', signal: true, w: 1.6 }],
 }
+// [viewBox, line width, ink, spot colour]: the same drawings as in the printed booklet
+const BAN = 'a17 17 0 1 0 34 0a17 17 0 1 0-34 0'
+const lines: Record<string, [string, number, string, string]> = {
+  charge: ['0 0 44 44', 2.4, 'M7.3 13.75h23.9a2.7 2.7 0 0 1 2.7 2.7v11a2.7 2.7 0 0 1-2.7 2.7H7.3a2.7 2.7 0 0 1-2.7-2.7v-11a2.7 2.7 0 0 1 2.7-2.7zM37.6 19.25v5.5', 'M21.1 16.5l-4.6 6.4H22l-2.75 4.6'],
+  wifi: ['0 0 44 44', 2.4, 'M6.4 17.4a22 22 0 0 1 31.2 0M11.9 23.8a14.2 14.2 0 0 1 20.2 0M17.4 30.25a6.5 6.5 0 0 1 9.2 0', 'M21.2 35.75a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0'],
+  place: ['0 0 44 44', 2.4, 'M18 23.8h-4.7a1.4 1.4 0 0 1-1.4-1.4V3.2a1.4 1.4 0 0 1 1.4-1.4h17.4a1.4 1.4 0 0 1 1.4 1.4v19.2a1.4 1.4 0 0 1-1.4 1.4H26', 'M19.6 23.8a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0M21.4 23.8a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M18.3 28.4l-8.2 12.8M25.7 28.4l8.2 12.8'],
+  chip: ['0 0 22 22', 1.2, 'M6.5 5.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM9 5.5v-3M13 5.5v-3M9 19.5v-3M13 19.5v-3M5.5 9h-3M5.5 13h-3M19.5 9h-3M19.5 13h-3', 'M9 9h4v4H9z'],
+  nofire: ['0 1 38 38', 1.8, 'M19 9c1 5 6 6.5 6 12.5a6 6 0 0 1-12 0c0-3 1.6-4.5 2.5-6 .8 1.5 1.5 2 2.3 2.3-.3-3.3-.1-6.3 1.2-8.8z', `M2 20${BAN}M7 8l24 24`],
+  dry: ['77.5 0 38 38', 1.8, 'M81.5 21a15 13 0 0 1 30 0zM96.5 21v11a3 3 0 0 0 6 0', 'M85.5 3.5V6M96.5 2v2.5M107.5 3.5V6'],
+  nopierce: ['155 1 38 38', 1.8, 'M165.5 16h15a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-15a1.5 1.5 0 0 1-1.5-1.5v-7a1.5 1.5 0 0 1 1.5-1.5zM184.5 19.5v3M173 7v12l1.5 3', `M157 20${BAN}M162 8l24 24`],
+  indoor: ['232.5 1 38 38', 1.8, 'M235.5 20l16-15 16 15M240 17v18h23V17M248 35V25h7v10', ''],
+  fragile: ['310 1 38 38', 1.8, 'M320 4h18l-1.5 10a7.5 7.5 0 0 1-15 0zM329 21.5V34M322 35h14M330 4l-2 5 3 2.5-2 4', ''],
+}
+const lineSvg = ([box, w, ink, spot]: (typeof lines)[string]) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path stroke="#111" d="${ink}"/>${spot && `<path stroke="${SIGNAL}" d="${spot}"/>`}</svg>`
 const N = 24
 // one path of horizontal runs; layers are drawn in order, later ones win the pixel
 export function pixels(parts: Part[]) {
@@ -57,7 +55,8 @@ if (import.meta.main) {
   const site = here('../site/')
   if (existsSync(site)) {
     mkdirSync(new URL('icons/', site), { recursive: true })
-    for (const n in icons) writeFileSync(new URL(`icons/${n}.svg`, site), svg(n) + '\n')
+    writeFileSync(new URL('icons/logo.svg', site), svg('logo') + '\n')
+    for (const n in lines) writeFileSync(new URL(`icons/${n}.svg`, site), lineSvg(lines[n]) + '\n')
     copyFileSync(here('inter.woff2'), new URL('inter.woff2', site))
     writeFileSync(new URL('brand.css', site), withLogo(readFileSync(here('brand.css'), 'utf8')))
   }
