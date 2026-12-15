@@ -83,12 +83,16 @@ Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until
 - Motion sensor on KEY1 (GPIO2): the 10k pull-up beats the AM312's weak low, ~2.2 V at rest, ~3.2 V on motion,
   both digital HIGH. So the pin is read as a voltage, threshold `config.motionMv` (2700). A sensor stuck on
   "motion" for 15 min is ignored (`motionStuck`).
-- Footer: `LIVE <ip>`, `ASLEEP hh:mm, next hh:mm`, `NO WI-FI - HOLD BUTTON 3 S`, `NO INTERNET` (fetches failing
+- Footer: `LIVE <why> <ip>` (why: MOTION / WEB / USB / BUTTON / DEBUG, `awakeWhy`), `ASLEEP hh:mm, next hh:mm`, `NO WI-FI - SETUP OPENS IN A MOMENT`, `NO INTERNET` (fetches failing
   for a minute), `LOW BATTERY, PLEASE CHARGE` (<= 15 %).
 - Stops (`showStop()`): a full-screen message, then deep sleep with a look every 10 min, back by itself.
   Battery under `EMPTY_MV` (3350), chip at `TOO_HOT_C` (70; there is no sensor on the cell), cell above `OVER_MV`
   (4320). Each needs three readings in a row, a minute apart.
-- Button (KEY3, GPIO5): held 3 s = Wi-Fi setup, 10 s = factory reset (`factoryReset()`: Wi-Fi, config, maps).
+- No buttons in the picture frame (display, USB port, sensor): live without Wi-Fi for `NO_WIFI_MS` (30 s) = restart
+  into the setup portal; it retries the saved Wi-Fi every 5 min, after `PORTAL_ROUNDS` (3) a "No Wi-Fi" stop with
+  30 min of deep sleep between rounds. Never make a feature depend on a button.
+- Debug app (`debug.cpp`): voltages and states on the panel, never sleeps. `/api/status` has `awake`, `sleptS`.
+- Bare board only: button (KEY3, GPIO5): held 3 s = Wi-Fi setup, 10 s = factory reset (`factoryReset()`: Wi-Fi, config, maps).
   The footer answers while it is held. Held at boot = Wi-Fi setup too.
 - Setup portal: AP `eink-frame-xxxx` with a random password, QR code on the panel. 20 s connect timeout and a
   restart as soon as the board is on the Wi-Fi. A portal nobody asked for (the saved Wi-Fi didn't answer:

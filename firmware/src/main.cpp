@@ -143,6 +143,7 @@ static void setupWifi() {
     // clock for captions. ponytail: Vienna hardcoded, make it a setting if the frame ever moves
     configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
     Serial.printf("wifi ok, ip=%s\n", WiFi.localIP().toString().c_str());
+    if (prefs.getUChar("rounds", 0)) prefs.putUChar("rounds", 0);
     webInit();
     startApp();
   }
@@ -170,6 +171,8 @@ static void handleSerial() {
   else if (cmd == "empty") showEmpty(20);  // the "battery empty" screen, back after 20 s
   else if (cmd == "hot") showStop(2, 20);  // the "too hot" screen
   else if (cmd == "factory") factoryReset();
+  else if (cmd == "nowifi") showStop(4, 20);   // the "no Wi-Fi" pause screen, back after 20 s
+  else if (cmd == "dropwifi") WiFi.disconnect();   // footer says NO WI-FI, the setup opens after NO_WIFI_MS
   else if (cmd == "nonet") netResult(false), netFailSince -= 61000; // footer says NO INTERNET until a fetch works again
   else if (cmd == "find d9") findD9 = millis() | 1; // D9 blinks for 10 min: find the pad with a multimeter
   else if (cmd == "sleep") sleepPending = true; // try the power saver on USB (the console drops while it sleeps)
@@ -177,7 +180,7 @@ static void handleSerial() {
     config["app"] = cmd.substring(4);
     saveConfig();
     startApp();
-  } else Serial.printf("commands: portal | dump | panel | mat | restart | empty | hot | nonet | factory | sleep | find d9 | app <id>  (motion: %d, %d mV)\n", motion, motionMv);
+  } else Serial.printf("commands: portal | dump | panel | mat | nowifi | dropwifi | restart | empty | hot | nonet | factory | sleep | find d9 | app <id>  (motion: %d, %d mV)\n", motion, motionMv);
 }
 
 // --- motion sensor ----------------------------------------------------------------------
@@ -332,7 +335,7 @@ void netResult(bool ok) {
 }
 // one failed request is nothing (they are retried within seconds): only when it lasts
 const char *netTrouble() {
-  if (WiFi.status() != WL_CONNECTED) return asleep ? "NO WI-FI" : "NO WI-FI - HOLD BUTTON 3 S";
+  if (WiFi.status() != WL_CONNECTED) return asleep ? "NO WI-FI" : "NO WI-FI - SETUP OPENS IN A MOMENT";
   if (netFailSince && (asleep || millis() - netFailSince > 60000)) return "NO INTERNET";
   return nullptr;
 }
@@ -346,12 +349,14 @@ const char *netTrouble() {
 // on the cell, the chip's own temperature is what it knows; the linear charger next to it is the usual heat
 // source) and a cell above OVER_MV (a charger that doesn't stop). Asleep the frame adds no heat of its own;
 // the charger is hardware, only unplugging stops it, so the screen says that.
+#define PORTAL_ROUNDS 3  // setup screens in a row before the frame starts pausing
+#define NO_WIFI_MS 30000 // live without Wi-Fi this long: open the setup
 #define EMPTY_MV 3350
 #define RECOVER_MV 3550
 #define TOO_HOT_C 70 // awake with Wi-Fi the chip sits around 45-55
 #define COOL_C 55
 #define OVER_MV 4320
-enum { RUN, EMPTY, HOT, OVER };
+enum { RUN, EMPTY, HOT, OVER, NOWIFI };
 RTC_DATA_ATTR static uint8_t stopped = RUN;
 static void sleepStopped(uint32_t s = 600) {
   esp_sleep_enable_timer_wakeup(s * 1000000ULL);
@@ -363,6 +368,7 @@ static void showStop(uint8_t why, uint32_t s) {
       {"Battery empty", "Plug in a USB-C charger. The frame comes back by itself within ten minutes."},
       {"Too hot", "The frame switched itself off. Unplug the charger and take it out of the sun. It comes back by itself when it has cooled down."},
       {"Battery problem", "The battery voltage is too high. Unplug the charger and do not charge this frame again before someone has looked at the battery."},
+      {"No Wi-Fi", "The frame can't reach its Wi-Fi. Is the router on? It tries again every half hour by itself. Each time it then shows a QR code for five minutes: scan it to connect the frame to another Wi-Fi."},
   };
   Serial.printf("stop: %s, deep sleep\n", say[why][0]);
   Serial.flush();
@@ -473,11 +479,29 @@ void loop() {
     if (!portalAsked && !restartPending && WiFi.status() == WL_CONNECTED) Serial.println("portal: joined, restarting"), restartPending = true;
     // nobody asked for the setup, the saved Wi-Fi just didn't answer (router off, power cut): try it again
     // every 5 min unless someone is setting it up right now
-    if (!portalAsked && !restartPending && millis() > 300000 && wm.getWiFiIsSaved() && !WiFi.softAPgetStationNum()) Serial.println("portal: trying the saved Wi-Fi again"), restartPending = true;
+    if (!portalAsked && !restartPending && millis() > 300000 && wm.getWiFiIsSaved() && !WiFi.softAPgetStationNum()) {
+      // the frame has no button in its picture frame: the setup opens by itself, so it must also end by itself.
+      // PORTAL_ROUNDS x 5 min of setup screen in a row, then half an hour of deep sleep between the rounds:
+      // a router that stays off costs days of battery, not hours. Counted in flash, a restart forgets RAM.
+      Preferences p;
+      p.begin("frame");
+      uint8_t rounds = p.getUChar("rounds", 0) + 1;
+      p.putUChar("rounds", rounds);
+      p.end();
+      Serial.printf("portal: trying the saved Wi-Fi again (round %d)\n", rounds);
+      if (rounds >= PORTAL_ROUNDS) showStop(NOWIFI, 1800);
+      restartPending = true;
+    }
     return;
   }
   webLoop();
   displayLoop();
+  // No button to ask for the setup (display, USB port, sensor, nothing else): when someone
+  // stands in front of a live frame that has had no Wi-Fi for NO_WIFI_MS, it restarts into the setup screen.
+  static uint32_t noWifi = 0;
+  if (WiFi.status() == WL_CONNECTED || asleep) noWifi = 0;
+  else if (!noWifi) noWifi = millis() | 1;
+  else if (!restartPending && millis() - noWifi > NO_WIFI_MS) Serial.println("no wi-fi: opening the setup"), restartPending = true;
   watchButton();
   if (appPending) {
     appPending = false;

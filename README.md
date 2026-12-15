@@ -23,15 +23,16 @@ The point of this repo is the fifth one: yours.
 4. **Sleep.** With nobody in the room the frame sleeps and updates once an hour. Movement wakes it. While it
    sleeps the web UI is off, so the footer shows "ASLEEP" and no address.
 
-### The button
+### No buttons
 
-| Hold it for | What happens |
-| --- | --- |
-| a moment | wakes the frame for 5 minutes |
-| 3 seconds | Wi-Fi setup: the QR code comes back, your settings stay |
-| 10 seconds | factory reset: Wi-Fi, settings and maps are erased |
+In its picture frame the device has a display, a USB-C port and a motion sensor, nothing to press.
 
-The footer tells you when to let go. The web UI has "Reset everything" as well.
+- **Wi-Fi gone or changed**: stand in front of it. After 30 seconds without Wi-Fi the setup screen with the QR
+  code opens by itself. If the router was only off, the frame tries the old Wi-Fi again every 5 minutes. After
+  15 minutes it says "No Wi-Fi" and pauses, with another try every half hour, so the battery survives.
+- **Start over**: "Reset everything" in the web UI erases Wi-Fi, settings and maps. Without Wi-Fi: `factory` over USB.
+
+On the bare board KEY3 still works: a press wakes it for 5 minutes, 3 s = Wi-Fi setup, 10 s = factory reset.
 
 ### How fresh is what I see?
 
@@ -47,9 +48,10 @@ A redraw takes about 1.5 seconds and doesn't flicker; every 10 minutes the panel
 
 | On the panel | Meaning | What to do |
 | --- | --- | --- |
-| `LIVE 192.168.x.x` | awake, the web UI is at that address | nothing |
+| `LIVE MOTION 192.168.x.x` | awake, the web UI is at that address. The word says why: `MOTION`, `WEB` (the page is open), `USB` (a computer is plugged in, it never sleeps then), `BUTTON`, `DEBUG` | nothing |
 | `ASLEEP 14:05, next 15:05` | sleeping, shows the data of 14:05 | move, or wait |
-| `NO WI-FI - HOLD BUTTON 3 S` | it can't reach your Wi-Fi | check the router (it keeps trying), or hold the button 3 s to set the Wi-Fi up again |
+| `NO WI-FI - SETUP OPENS IN A MOMENT` | it can't reach your Wi-Fi | check the router, or wait 30 s for the QR code and set the Wi-Fi up again |
+| "No Wi-Fi" full screen | no Wi-Fi for 15 minutes, it pauses to save the battery | turn the router on; it tries every half hour and then shows the QR code for 5 minutes |
 | `NO INTERNET` | Wi-Fi works, the data sources don't answer | usually passes by itself |
 | `LOW BATTERY, PLEASE CHARGE` | 15 % or less | plug in USB-C |
 | "Battery empty" full screen | it switched itself off to protect the cell | plug in USB-C, it returns within ten minutes |
