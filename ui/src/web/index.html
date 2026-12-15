@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eink-frame</title>
+<link rel="stylesheet" href="main.css">
+<style>
+  :root { --ink: #111; --paper: #fff; --muted: #555; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.4 "Avenir Next", system-ui, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 32px 0 12px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .panel { border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); background: var(--paper); }
+  canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .panel.portrait { max-width: 360px; }
+  .apps { display: flex; gap: 12px; flex-wrap: wrap; }
+  .apps label { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); cursor: pointer; }
+  .apps input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
+  .apps label:has(input:checked) { background: var(--ink); color: var(--paper); }
+  .apps label:has(input:checked) input { accent-color: var(--paper); }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  button { font: inherit; min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+  button[type=submit], #send { background: var(--ink); color: var(--paper); }
+  button:disabled { opacity: .4; cursor: default; }
+  .search { position: relative; margin-bottom: 12px; }
+  .search input { font: inherit; width: 100%; min-height: 48px; padding: 10px 12px; border: 3px solid var(--ink); }
+  .results { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; background: var(--paper); display: grid; }
+  .results:not(:empty) { border: 3px solid var(--ink); border-top: 0; box-shadow: 8px 8px 0 var(--ink); }
+  .results button { text-align: left; border: 0; border-bottom: 1px solid #ccc; font-weight: 400; }
+  .results button:hover, .results button:focus-visible { background: #eee; }
+  .search input:disabled { border-style: dashed; }
+  .stations { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
+  .stations li { border: 2px solid var(--ink); padding: 12px; }
+  .station { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .station strong { font-size: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; min-width: 44px; min-height: 36px; padding: 4px 10px; border: 2px solid var(--ink);
+    font: 600 15px "Courier New", monospace; cursor: pointer; justify-content: center; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip:has(input:checked) { background: var(--ink); color: var(--paper); }
+  .chip:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .picker { position: relative; overflow: hidden; height: 420px; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
+  #picker-map { position: absolute; inset: 0; filter: grayscale(1); }
+  /* the panel: 800x480, everything outside dimmed */
+  .picker.portrait #picker-frame { width: auto; height: 86%; aspect-ratio: 3 / 5; }
+  #picker-frame { position: absolute; z-index: 500; left: 50%; top: 50%; width: min(80%, 560px); aspect-ratio: 5 / 3; transform: translate(-50%, -50%);
+    border: 3px solid var(--ink); box-shadow: 0 0 0 100vmax rgba(255, 255, 255, .55); pointer-events: none; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+  .gallery button { display: grid; gap: 4px; padding: 8px; text-align: left; font-weight: 400; border: 2px solid var(--ink); }
+  .gallery button[aria-pressed=true] { box-shadow: 6px 6px 0 var(--ink); border-width: 3px; padding: 7px; }
+  .gallery canvas { width: 100%; height: auto; border: 1px solid var(--ink); image-rendering: auto; }
+  .gallery strong { font-size: 16px; }
+  details { margin: 8px 0 0; }
+  summary { cursor: pointer; min-height: 36px; }
+  .fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 8px; }
+  .fields label { display: grid; gap: 4px; font-size: 14px; }
+  .fields input { font: 16px "Courier New", monospace; width: 140px; min-height: 44px; padding: 8px; border: 2px solid var(--ink); }
+  .settings fieldset { border: 0; padding: 0; margin: 0 0 16px; display: flex; gap: 4px 20px; flex-wrap: wrap; }
+  .settings legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+  .settings label { display: flex; gap: 8px; align-items: center; min-height: 36px; cursor: pointer; }
+  .settings input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
+  .settings .field { display: grid; gap: 4px; font-weight: 600; max-width: 420px; margin-bottom: 12px; cursor: auto; }
+  .settings .field input { width: 100%; height: auto; min-height: 44px; padding: 8px; box-sizing: border-box; font: 16px "Courier New", monospace; border: 2px solid var(--ink); }
+  #error { color: #b00; }
+  /* what is going on right now, always in view */
+  #activity { position: fixed; z-index: 2000; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
+    display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--ink); color: var(--paper);
+    border: 2px solid var(--ink); box-shadow: 6px 6px 0 rgba(0, 0, 0, .25); font-size: 15px; }
+  #activity[hidden] { display: none; }
+  #activity[data-kind=busy]::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--paper);
+    border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  #activity[data-kind=ok]::before { content: "✓"; }
+  #activity[data-kind=error] { background: var(--paper); color: var(--ink); border-style: dashed; }
+  .panel.waiting canvas { animation: wait 1.2s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes wait { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { #activity::before, .panel.waiting canvas { animation: none; } .panel.waiting canvas { opacity: .6; } }
+</style>
+<div id="activity" role="status" aria-live="polite" data-kind="busy">Connecting to the frame…</div>
+<main>
+  <h1>eink-frame</h1>
+  <p class="meta" id="status">connecting…</p>
+
+  <h2>On the panel right now</h2>
+  <div class="panel"><canvas id="screen" width="800" height="480"></canvas></div>
+
+  <h2>Show</h2>
+  <form class="apps" id="apps">
+    <label><input type="radio" name="app" value="online"> Home</label>
+    <label><input type="radio" name="app" value="flights"> Planes</label>
+    <label><input type="radio" name="app" value="transit"> Wiener Linien</label>
+    <label><input type="radio" name="app" value="news"> ORF headlines</label>
+  </form>
+
+  <section id="transit" hidden>
+    <h2>Stations</h2>
+    <div class="search">
+      <input id="station-search" type="search" autocomplete="off" aria-label="Search a station">
+      <div id="station-results" class="results"></div>
+    </div>
+    <ul id="stations" class="stations"></ul>
+    <h2>Look</h2>
+    <form id="transit-look" class="settings">
+      <fieldset>
+        <legend>Colours</legend>
+        <label><input type="radio" name="theme" value="dark"> White on black</label>
+        <label><input type="radio" name="theme" value="light"> Black on white</label>
+      </fieldset>
+      <fieldset>
+        <legend>Size</legend>
+        <label><input type="radio" name="size" value="0"> Auto</label>
+        <label><input type="radio" name="size" value="3"> Small</label>
+        <label><input type="radio" name="size" value="4"> Medium</label>
+        <label><input type="radio" name="size" value="5"> Large</label>
+      </fieldset>
+      <fieldset>
+        <legend>Departures per line</legend>
+        <label><input type="radio" name="departures" value="1"> 1</label>
+        <label><input type="radio" name="departures" value="2"> 2</label>
+        <label><input type="radio" name="departures" value="3"> 3</label>
+      </fieldset>
+      <fieldset>
+        <legend>Columns</legend>
+        <label><input type="radio" name="columns" value="1"> 1</label>
+        <label><input type="radio" name="columns" value="2"> 2</label>
+        <label><input type="radio" name="columns" value="3"> 3</label>
+      </fieldset>
+      <p class="meta">With more than one station, each gets its own column while there are enough. Auto size: as big as it gets with all departures on the panel; a picked size is the most it may use. Long names get cut, like on the real displays.</p>
+    </form>
+    <h2>Service notices</h2>
+    <form class="settings">
+      <fieldset>
+        <legend>For these lines</legend>
+        <div id="notice-lines" class="chips"></div>
+      </fieldset>
+      <fieldset id="notice-kinds">
+        <legend>Which</legend>
+        <label><input type="checkbox" value="stoerungkurz"> Disruptions</label>
+        <label><input type="checkbox" value="stoerunglang"> Construction and diversions</label>
+        <label><input type="checkbox" value="aufzugsinfo"> Lifts out of service</label>
+      </fieldset>
+    </form>
+    <p class="meta">Live from the Wiener Linien open data (CC BY 4.0), every 30 seconds.</p>
+  </section>
+
+  <section id="flights" hidden>
+    <h2>Map area</h2>
+    <div class="search">
+      <input id="picker-search" type="search" placeholder="Airport code or place, e.g. VIE, SZG, Graz" autocomplete="off" aria-label="Search airport or place">
+      <div id="picker-results" class="results"></div>
+    </div>
+    <div class="picker">
+      <div id="picker-map"></div>
+      <div id="picker-frame" aria-hidden="true"></div>
+    </div>
+    <p class="meta">Drag and zoom: what's inside the frame goes on the panel.</p>
+    <h2>Style</h2>
+    <div id="styles" class="gallery"></div>
+    <details>
+      <summary>Coordinates</summary>
+      <form id="area" class="fields">
+        <label>Latitude <input name="lat" type="number" step="0.0001" required></label>
+        <label>Longitude <input name="lon" type="number" step="0.0001" required></label>
+        <label>Radius km <input name="radius" type="number" step="0.1" min="3" max="200" required></label>
+        <button type="submit">Render map</button>
+      </form>
+    </details>
+    <h2>Preview</h2>
+    <p class="meta" id="map-status">The map comes from OpenStreetMap (via OpenFreeMap) and is drawn here in your browser.</p>
+    <div class="panel"><canvas id="map" width="800" height="480"></canvas></div>
+    <p><button type="button" id="send" disabled>Send to frame</button></p>
+
+    <h2>Planes</h2>
+    <form id="plane-settings" class="settings">
+      <fieldset>
+        <legend>Label</legend>
+        <label><input type="radio" name="labels" value="callsign"> Flight + route</label>
+        <label><input type="radio" name="labels" value="full"> Flight + altitude</label>
+        <label><input type="radio" name="labels" value="none"> None</label>
+      </fieldset>
+      <fieldset>
+        <legend>Icon size</legend>
+        <label><input type="radio" name="size" value="0.7"> Small</label>
+        <label><input type="radio" name="size" value="1"> Medium</label>
+        <label><input type="radio" name="size" value="1.4"> Large</label>
+      </fieldset>
+      <fieldset>
+        <legend>Extras</legend>
+        <label><input type="checkbox" name="trails"> Contrails</label>
+        <label><input type="checkbox" name="home"> You are here (map center) + nearest plane</label>
+      </fieldset>
+    </form>
+
+    <h2>Data sources</h2>
+    <form id="sources" class="settings">
+      <p class="meta">Positions come from adsb.fi, from adsb.lol when that's down. Both free.
+        Routes come from adsbdb: free, but guessed from the callsign, so often missing.
+        With a <a href="https://fr24api.flightradar24.com/" target="_blank" rel="noopener">Flightradar24 API</a> key
+        (Explorer, $9 a month) they come from the filed flight plans.</p>
+      <label class="field">Flightradar24 API key (optional) <input type="password" name="fr24Key" autocomplete="off" spellcheck="false"></label>
+      <label class="field">Credits per day <input type="number" name="fr24Budget" min="30" max="100000" step="10"></label>
+      <p class="meta">Explorer has 30,000 credits a month, so 900 a day keeps you inside it. Each new flight costs 2. Past the limit, adsbdb takes over until midnight (UTC).
+        <strong id="fr24-used"></strong></p>
+      <p><button type="submit">Save</button> <button type="button" id="fr24-remove">Remove key</button> <span class="meta" id="sources-status"></span></p>
+    </form>
+  </section>
+
+  <h2>Display</h2>
+  <form id="display-settings" class="settings">
+    <fieldset>
+      <legend>Power</legend>
+      <label><input type="radio" name="power" value="saver"> Battery saver: asleep while nobody is there (marked on the panel), motion makes it live</label>
+      <label><input type="radio" name="power" value="live"> Always live</label>
+    </fieldset>
+    <fieldset>
+      <legend>While asleep, update every</legend>
+      <label><input type="radio" name="idleMin" value="15"> 15 min</label>
+      <label><input type="radio" name="idleMin" value="30"> 30 min</label>
+      <label><input type="radio" name="idleMin" value="60"> 1 h</label>
+      <label><input type="radio" name="idleMin" value="180"> 3 h</label>
+    </fieldset>
+    <fieldset>
+      <legend>Passepartout window, mm (none: 164 × 98)</legend>
+      <label class="field">Width <input type="number" name="matW" min="20" max="170" step="0.5"></label>
+      <label class="field">Height <input type="number" name="matH" min="20" max="110" step="0.5"></label>
+      <button type="button" data-reset="matW matH">Reset to default (141 × 91)</button>
+    </fieldset>
+    <fieldset>
+      <legend>Orientation</legend>
+      <label><input type="radio" name="rotation" value="0"> Landscape</label>
+      <label><input type="radio" name="rotation" value="90"> Portrait, turned left</label>
+      <label><input type="radio" name="rotation" value="270"> Portrait, turned right</label>
+      <label><input type="radio" name="rotation" value="180"> Upside down</label>
+    </fieldset>
+    <fieldset>
+      <legend>Full refresh against ghosting, every</legend>
+      <label><input type="radio" name="fullEvery" value="5"> 5 min</label>
+      <label><input type="radio" name="fullEvery" value="10"> 10 min</label>
+      <label><input type="radio" name="fullEvery" value="30"> 30 min</label>
+      <label><input type="radio" name="fullEvery" value="60"> 1 h</label>
+    </fieldset>
+    <fieldset>
+      <legend>Partial refresh</legend>
+      <label><input type="radio" name="partialFrames" value="30"> Crisp (1.5 s)</label>
+      <label><input type="radio" name="partialFrames" value="15"> Balanced</label>
+      <label><input type="radio" name="partialFrames" value="8"> Fast</label>
+      <label><input type="radio" name="partialFrames" value="4"> Fastest</label>
+    </fieldset>
+    <p class="meta">In between full refreshes the panel only redraws what changed, without the black flash. Faster means paler black and a bit more ghosting.</p>
+  </form>
+  <h2>Start over</h2>
+  <p class="meta">Erases the Wi-Fi, all settings and maps. The frame then shows its setup screen with a QR code, like on the first day.
+    Without a browser: hold the frame's button for 10 seconds (3 seconds: only set up the Wi-Fi again).</p>
+  <button type="button" id="factory">Reset everything</button>
+</main>
+<script type="module" src="main.js"></script>
+</html>

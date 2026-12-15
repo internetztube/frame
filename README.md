@@ -1,0 +1,158 @@
+# eink-frame
+
+An e-ink picture frame you can hack. A 7.5" black-and-white panel in a picture frame, a motion sensor and a
+battery; the firmware is yours to change. It runs standalone: no server, no account, no cloud.
+
+It comes with four apps:
+
+- **flights**: a live map of the planes above you, with flight number and route
+- **transit**: Wiener Linien departure board for the stops and lines you pick
+- **news**: the current orf.at headlines
+- **online**: a plain "I'm on the Wi-Fi" screen
+
+The point of this repo is the fifth one: yours.
+
+## Using the frame
+
+1. **Power.** Charge it over USB-C. The battery icon is bottom right.
+2. **Wi-Fi.** On first start the panel shows a QR code. Scan it, join the frame's own network
+   (`eink-frame-xxxx`), pick your Wi-Fi. The frame restarts and shows its address.
+3. **Settings.** Open that address (or `http://eink-frame-xxxx.local`) in a browser on the same Wi-Fi. Pick the
+   app, the orientation and the passepartout window there.
+4. **Sleep.** With nobody in the room the frame sleeps and updates once an hour. Movement wakes it. While it
+   sleeps the web UI is off, so the footer shows "ASLEEP" and no address.
+
+### The button
+
+| Hold it for | What happens |
+| --- | --- |
+| a moment | wakes the frame for 5 minutes |
+| 3 seconds | Wi-Fi setup: the QR code comes back, your settings stay |
+| 10 seconds | factory reset: Wi-Fi, settings and maps are erased |
+
+The footer tells you when to let go. The web UI has "Reset everything" as well.
+
+### How fresh is what I see?
+
+| App | Awake | Asleep |
+| --- | --- | --- |
+| transit | new data every 30 s, countdown redrawn every 10 s | once an hour, as intervals ("alle 4 min") |
+| flights | new positions every 15 s, planes move every 3 s | once an hour |
+| news | every 5 minutes | once an hour |
+
+A redraw takes about 1.5 seconds and doesn't flicker; every 10 minutes the panel flashes once to clean itself.
+
+### What the frame tells you
+
+| On the panel | Meaning | What to do |
+| --- | --- | --- |
+| `LIVE 192.168.x.x` | awake, the web UI is at that address | nothing |
+| `ASLEEP 14:05, next 15:05` | sleeping, shows the data of 14:05 | move, or wait |
+| `NO WI-FI - HOLD BUTTON 3 S` | it can't reach your Wi-Fi | check the router (it keeps trying), or hold the button 3 s to set the Wi-Fi up again |
+| `NO INTERNET` | Wi-Fi works, the data sources don't answer | usually passes by itself |
+| `LOW BATTERY, PLEASE CHARGE` | 15 % or less | plug in USB-C |
+| "Battery empty" full screen | it switched itself off to protect the cell | plug in USB-C, it returns within ten minutes |
+| "Too hot" full screen | the board got hotter than 70 °C and switched itself off | unplug the charger, take it out of the sun; it returns when it has cooled down |
+| "Battery problem" full screen | the battery voltage is higher than it may ever be | unplug the charger and don't charge it again before someone has looked at the battery |
+
+The frame measures the temperature of its chip, not of the battery itself: there is no sensor on the cell.
+Charge it where you would charge a phone, not under a pillow and not in the sun.
+
+## Hacking it
+
+You need a Mac or Linux machine, a USB-C data cable, [PlatformIO](https://platformio.org/install/cli) and Node 24+.
+
+```sh
+git clone https://github.com/internetztube/eink-frame.git && cd eink-frame
+cd firmware && ./flash.sh        # builds and flashes over USB, backs up the stock flash once
+tail -f serial.log               # what the board says
+```
+
+`flash.sh` waits for the board. If it doesn't show up: hold BOOT, tap RESET, release BOOT.
+
+### With Claude Code
+
+Open the repo in [Claude Code](https://claude.com/claude-code) and say what you want, for example:
+
+> Add an app that shows today's weather for Vienna from open-meteo.com, big temperature, three-day outlook.
+
+`CLAUDE.md` tells Claude how the firmware is built, how to add an app and how to check the result on the real
+panel, so it can flash, look at what the panel shows and fix it by itself.
+
+### By hand: a new app in four steps
+
+An app is one C++ file with two functions. `firmware/src/news.cpp` is the shortest complete example.
+
+1. **Write it**, `firmware/src/hello.cpp`:
+
+   ```cpp
+   #include "frame.h"
+
+   static void render() {
+     int mx, my;
+     matInset(mx, my);                       // stay inside the passepartout
+     ink = BBEP_BLACK, paper = BBEP_WHITE;
+     epd.fillScreen(paper);
+     text("Hello", 5, mx + 20, my + 20, epd._bbep.width - 2 * mx - 40);
+     drawFooter();                           // battery + status, bottom right
+     show(true);                             // true = partial refresh, no flicker
+   }
+
+   void helloStart() { render(); }
+   uint32_t helloTick() { render(); return 60000; } // ms until the next call
+   ```
+
+2. **Register it** in `firmware/src/main.cpp`: declare the two functions next to the others and add
+   `{"hello", helloStart, helloTick, true},` to `apps[]`.
+3. **Make it selectable**: add a radio button with `value="hello"` in `ui/src/web/index.html`, then
+   `cd ui && npm install && npm run build` (writes `firmware/src/ui.h`).
+4. **Flash and look**: `cd firmware && ./flash.sh`, then `cd ../ui && npm run screen` turns what the panel
+   shows into `ui/screen.png`.
+
+Things worth knowing before you draw:
+
+- The panel is 800 x 480, 1 bit per pixel. In portrait the buffer is 480 x 800: use `epd._bbep.width/height`.
+- `text()`, `wrap()`, `textW()`, `lineH()` (in `frame.h`) draw Inter Bold in sizes 0-5 (6 is the tiny one).
+- Fetching data: call `netResult(code == 200)` after a request so the footer can say "NO INTERNET".
+- While the frame sleeps, `asleep` is true and your picture stays for an hour: don't draw a ticking clock then.
+- Keep the bottom 32 px free for the footer.
+
+### Serial commands
+
+`echo <command> > firmware/serial.in` while `monitor.py` runs (`flash.sh` starts it):
+
+`app <id>` switch app, `dump` framebuffer for `npm run screen`, `panel` timed full refresh, `sleep` force the
+power saver, `portal` Wi-Fi setup, `restart`, `empty` / `hot` show the stop screens for 20 s, `nonet` fake a
+dead internet connection, `factory` erase everything.
+
+### HTTP API
+
+`GET /api/status`, `GET|PUT /api/config` (one JSON, the board restarts the app), `GET /api/screen` (the
+framebuffer), `PUT /api/bg` (1-bit backgrounds the browser rendered), `GET /api/battery` (voltage log), `PUT /api/factory`
+(erase everything; only accepted from the frame's own page).
+
+## Hardware
+
+- [TRMNL 7.5" (OG) DIY Kit](https://www.seeedstudio.com/TRMNL-7-5-Inch-OG-DIY-Kit-p-6481.html): Seeed XIAO
+  ESP32-S3 Plus on the EE04 board, UC8179 panel, 800 x 480
+- AM312 motion sensor: VIN and GND on the battery connector, OUT on the KEY1 button pad (the side that reads
+  about 3.2 V when the button is not pressed, not the ground side)
+- Li-ion cell on the battery connector
+
+`./flash.sh c6` builds for the Seengreat ESP32-C6 E-Paper Driver Board as well. That port is experimental.
+
+To go back to the stock firmware: `esptool.py write_flash 0 backup/original-<mac>.bin` (the backup `flash.sh`
+made on the first run).
+
+## Credits
+
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, tiles by
+  [OpenFreeMap](https://openfreemap.org)
+- Plane positions: [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol); routes: [adsbdb.com](https://www.adsbdb.com)
+- Departures and stations: Wiener Linien open data, CC BY 4.0
+- Airports: [OurAirports](https://ourairports.com), public domain
+- Font: [Inter](https://rsms.me/inter/), SIL Open Font License
+- Display driver: [bb_epaper](https://github.com/bitbank2/bb_epaper); Wi-Fi setup: WiFiManager; JSON: ArduinoJson
+- Pin map from [usetrmnl/trmnl-firmware](https://github.com/usetrmnl/trmnl-firmware)
+
+Code: MIT, see `LICENSE`. Not affiliated with TRMNL, ORF or Wiener Linien.

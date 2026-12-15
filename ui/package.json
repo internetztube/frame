@@ -1,0 +1,30 @@
+{
+  "name": "eink-frame-ui",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node src/frame.test.ts",
+    "splash": "node src/splash.ts",
+    "screen": "node src/screen.ts",
+    "build": "node build.ts",
+    "dev": "node build.ts dev"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.1.1",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@types/leaflet": "^1.9.22",
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
+    "pbf": "^5.2.0",
+    "typescript": "^7.0.2"
+  }
+}

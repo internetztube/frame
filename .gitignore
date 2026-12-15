@@ -1,0 +1,11 @@
+backup/
+firmware/.pio/
+ui/node_modules/
+.env
+ui/screen.png
+firmware/serial.log
+firmware/serial.in
+ui/src/web/main.js
+ui/src/web/main.css
+ui/screen-check.png
+.DS_Store
