@@ -144,10 +144,10 @@ framebuffer), `PUT /api/bg` (1-bit backgrounds the browser rendered), `GET /api/
 ## Hardware
 
 - [TRMNL 7.5" (OG) DIY Kit](https://www.seeedstudio.com/TRMNL-7-5-Inch-OG-DIY-Kit-p-6481.html): Seeed XIAO
-  ESP32-S3 Plus on the EE04 board, UC8179 panel, 800 x 480
-- AM312 motion sensor: VIN and GND on the battery connector, OUT on the KEY1 button pad (the side that reads
+  ESP32-S3 Plus on the EE04 board, UC8179 panel, 800 x 480. The Li-ion cell is part of the kit (2000 mAh according to
+  Seeed) and sits on the battery connector, so there is none to buy
+- AM312 motion sensor (not in the kit): VIN and GND on the battery connector, together with the cell, OUT on the KEY1 button pad (the side that reads
   about 3.2 V when the button is not pressed, not the ground side)
-- Li-ion cell on the battery connector
 
 `./flash.sh c6` builds for the Seengreat ESP32-C6 E-Paper Driver Board as well. That port is experimental.
 
