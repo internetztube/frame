@@ -205,8 +205,10 @@ static void watchMotion() {
   motionMv = analogReadMilliVolts(PIN_MOTION);
   int limit = config["motionMv"] | MOTION_MV;
   int m = motionMv > limit + 100 ? 1 : motionMv < limit - 100 ? 0 : motion; // some hysteresis
-  int *seen = seenMv[charging()][m];
-  seen[0] = min(seen[0], motionMv), seen[1] = max(seen[1], motionMv);
+  if (m >= 0) { // -1: not known yet, right after the start
+    int *seen = seenMv[charging() ? 1 : 0][m];
+    seen[0] = min(seen[0], motionMv), seen[1] = max(seen[1], motionMv);
+  }
   if (m == motion || m < 0) return;
   if (motion >= 0) motionEdges++;
   motion = m, motionSince = millis();

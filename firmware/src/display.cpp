@@ -329,7 +329,13 @@ String footerNote(bool brief) {
   if (low) return "LOW BATTERY, PLEASE CHARGE";
   if (net) return net;
   String ip = WiFi.localIP().toString();
-  return strcmp(config["power"] | "saver", "saver") ? ip : "LIVE  " + ip;
+  if (strcmp(config["power"] | "saver", "saver")) return ip;
+  // why it is live, so "it never sleeps" can be read off the panel: LIVE USB / WEB / MOTION / BUTTON / DEBUG
+  extern const char *awakeWhy; // main.cpp
+  String why = usbPowered ? "usb" : awakeWhy;
+  why = why.substring(0, why.indexOf(why.indexOf(':') >= 0 ? ':' : ' ') >= 0 ? why.indexOf(why.indexOf(':') >= 0 ? ':' : ' ') : why.length());
+  why.toUpperCase();
+  return "LIVE " + why + "  " + ip;
 }
 
 int footerW() {
