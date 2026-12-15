@@ -369,7 +369,7 @@ static Fields fields(int f, int deps, int colW) {
   for (char c = '0'; c <= '9'; c++) digit = max(digit, adv(f, c));
   Fields fl = {textW("N66", f) + cap(f), 2 * digit + cap(f), digit, 0};
   // asleep: the interval instead of countdowns (those would be stale)
-  fl.dest = colW - fl.line - (asleep ? textW("alle 10 min", f) + cap(f) : deps * fl.dep);
+  fl.dest = colW - fl.line - (asleep ? textW("alle 9 min", f) + cap(f) / 2 : deps * fl.dep); // two-digit intervals use up the gap
   return fl;
 }
 
