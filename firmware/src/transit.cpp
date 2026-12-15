@@ -502,7 +502,7 @@ static void render() {
     for (int n = cols; n >= 1; n--) {
       int w = (sw - 2 * margin - gap * (n - 1)) / n, s = 4;
       while (s >= 2 && !(rows_(s, deps, n, w, top, bottom - height(shown) - 4, false) && whole(s, deps, w))) s--;
-      if (s > best || (s == best && s < 2)) best = s, bestCols = n; // nothing fits whole: the fewest columns
+      if (s > best) best = s, bestCols = n; // nothing fits whole anywhere: the picked columns stay
     }
     cols = bestCols, colW = (sw - 2 * margin - gap * (cols - 1)) / cols;
   }
