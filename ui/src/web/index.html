@@ -5,93 +5,82 @@
 <title>eink-frame</title>
 <link rel="stylesheet" href="main.css">
 <style>
-  :root { --ink: #111; --paper: #fff; --muted: #555; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.4 "Avenir Next", system-ui, sans-serif; }
-  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 4px; }
-  h2 { font-size: 20px; margin: 32px 0 12px; }
-  .meta { color: var(--muted); font-size: 14px; }
-  .panel { border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); background: var(--paper); }
+  /* colours, type, buttons, .bar and .raised come from brand/brand.css (bundled into main.css) */
+  main { max-width: 880px; margin: 0 auto; padding: 0 20px 96px; }
+  main > h2, section > h2 { margin: 48px 0 16px; padding-top: 12px; border-top: 2px solid var(--ink); }
+  .meta { font-size: 14px; max-width: 62ch; }
+  #status { font-size: 14px; font-weight: 400; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  main > h2.first { border: 0; padding: 0; margin-top: 28px; }
   canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .panel { background: var(--paper); margin-right: 13px; }
   .panel.portrait { max-width: 360px; }
-  .apps { display: flex; gap: 12px; flex-wrap: wrap; }
-  .apps label { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); cursor: pointer; }
-  .apps input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
+  .apps { display: flex; gap: 8px; flex-wrap: wrap; }
+  .apps label { display: flex; gap: 10px; align-items: center; min-height: 48px; padding: 8px 16px; border: 2px solid var(--ink); font-weight: 700; cursor: pointer; }
+  .apps input { width: 20px; height: 20px; margin: 0; }
   .apps label:has(input:checked) { background: var(--ink); color: var(--paper); }
-  .apps label:has(input:checked) input { accent-color: var(--paper); }
-  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  button { font: inherit; min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
-  button[type=submit], #send { background: var(--ink); color: var(--paper); }
-  button:disabled { opacity: .4; cursor: default; }
+  .apps label:has(input:checked) input { accent-color: var(--signal); }
   .search { position: relative; margin-bottom: 12px; }
-  .search input { font: inherit; width: 100%; min-height: 48px; padding: 10px 12px; border: 3px solid var(--ink); }
+  .search input { width: 100%; min-height: 48px; padding: 10px 12px; border: 3px solid var(--ink); }
   .results { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; background: var(--paper); display: grid; }
-  .results:not(:empty) { border: 3px solid var(--ink); border-top: 0; box-shadow: 8px 8px 0 var(--ink); }
-  .results button { text-align: left; border: 0; border-bottom: 1px solid #ccc; font-weight: 400; }
-  .results button:hover, .results button:focus-visible { background: #eee; }
+  .results:not(:empty) { border: 3px solid var(--ink); border-top: 0; }
+  .results button { text-align: left; border: 0; border-bottom: 1px solid var(--ink); font-weight: 400; }
   .search input:disabled { border-style: dashed; }
   .stations { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
-  .stations li { border: 2px solid var(--ink); padding: 12px; }
+  .stations li { border: 2px solid var(--ink); padding: 12px 16px 16px; }
   .station { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
-  .station strong { font-size: 18px; }
+  .station strong { font-size: 18px; letter-spacing: -.02em; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { display: inline-flex; align-items: center; min-width: 44px; min-height: 36px; padding: 4px 10px; border: 2px solid var(--ink);
-    font: 600 15px "Courier New", monospace; cursor: pointer; justify-content: center; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 4px 10px; border: 2px solid var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
   .chip:has(input:checked) { background: var(--ink); color: var(--paper); }
-  .chip:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .picker { position: relative; overflow: hidden; height: 420px; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
+  .chip:has(input:focus-visible) { outline: 3px solid var(--signal); outline-offset: 2px; }
+  .picker { position: relative; overflow: hidden; height: 420px; border: 3px solid var(--ink); }
   #picker-map { position: absolute; inset: 0; filter: grayscale(1); }
   /* the panel: 800x480, everything outside dimmed */
   .picker.portrait #picker-frame { width: auto; height: 86%; aspect-ratio: 3 / 5; }
   #picker-frame { position: absolute; z-index: 500; left: 50%; top: 50%; width: min(80%, 560px); aspect-ratio: 5 / 3; transform: translate(-50%, -50%);
     border: 3px solid var(--ink); box-shadow: 0 0 0 100vmax rgba(255, 255, 255, .55); pointer-events: none; }
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
-  .gallery button { display: grid; gap: 4px; padding: 8px; text-align: left; font-weight: 400; border: 2px solid var(--ink); }
-  .gallery button[aria-pressed=true] { box-shadow: 6px 6px 0 var(--ink); border-width: 3px; padding: 7px; }
-  .gallery canvas { width: 100%; height: auto; border: 1px solid var(--ink); image-rendering: auto; }
-  .gallery strong { font-size: 16px; }
+  .gallery button { display: grid; gap: 4px; padding: 8px; text-align: left; font-weight: 400; }
+  .gallery button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+  .gallery canvas { border: 1px solid var(--ink); image-rendering: auto; }
   details { margin: 8px 0 0; }
-  summary { cursor: pointer; min-height: 36px; }
+  summary { cursor: pointer; min-height: 36px; font-weight: 700; }
   .fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 8px; }
-  .fields label { display: grid; gap: 4px; font-size: 14px; }
-  .fields input { font: 16px "Courier New", monospace; width: 140px; min-height: 44px; padding: 8px; border: 2px solid var(--ink); }
-  .settings fieldset { border: 0; padding: 0; margin: 0 0 16px; display: flex; gap: 4px 20px; flex-wrap: wrap; }
-  .settings legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+  .fields label { display: grid; gap: 4px; font-size: 14px; font-weight: 700; }
+  .fields input { width: 140px; min-height: 44px; padding: 8px; border: 2px solid var(--ink); }
+  .settings fieldset { border: 0; padding: 0; margin: 0 0 20px; display: flex; gap: 4px 20px; flex-wrap: wrap; align-items: end; }
+  .settings legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
   .settings label { display: flex; gap: 8px; align-items: center; min-height: 36px; cursor: pointer; }
-  .settings input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
-  .settings .field { display: grid; gap: 4px; font-weight: 600; max-width: 420px; margin-bottom: 12px; cursor: auto; }
-  .settings .field input { width: 100%; height: auto; min-height: 44px; padding: 8px; box-sizing: border-box; font: 16px "Courier New", monospace; border: 2px solid var(--ink); }
-  #error { color: #b00; }
+  .settings input { flex: none; width: 20px; height: 20px; margin: 0; }
+  .settings .field { display: grid; gap: 4px; max-width: 420px; margin-bottom: 12px; cursor: auto; }
+  .settings fieldset .field { margin-bottom: 0; }
+  .settings .field input { width: 100%; height: auto; min-height: 44px; padding: 8px 10px; border: 2px solid var(--ink); }
   /* what is going on right now, always in view */
-  #activity { position: fixed; z-index: 2000; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
-    display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--ink); color: var(--paper);
-    border: 2px solid var(--ink); box-shadow: 6px 6px 0 rgba(0, 0, 0, .25); font-size: 15px; }
+  #activity { position: fixed; z-index: 2000; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+    display: flex; gap: 10px; align-items: center; padding: 12px 16px; background: var(--ink); color: var(--paper); outline: 3px solid var(--paper); font-size: 15px; font-weight: 700; }
   #activity[hidden] { display: none; }
-  #activity[data-kind=busy]::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--paper);
-    border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
-  #activity[data-kind=ok]::before { content: "✓"; }
-  #activity[data-kind=error] { background: var(--paper); color: var(--ink); border-style: dashed; }
-  .panel.waiting canvas { animation: wait 1.2s ease-in-out infinite; }
-  @keyframes spin { to { transform: rotate(1turn); } }
-  @keyframes wait { 50% { opacity: .45; } }
-  @media (prefers-reduced-motion: reduce) { #activity::before, .panel.waiting canvas { animation: none; } .panel.waiting canvas { opacity: .6; } }
+  #activity::before { content: ""; flex: none; width: 12px; height: 12px; background: var(--paper); }
+  #activity[data-kind=busy]::before { background: var(--signal); animation: blink 1s steps(2, jump-none) infinite; }
+  #activity[data-kind=error] { background: var(--paper); color: var(--ink); border: 3px solid var(--signal); }
+  #activity[data-kind=error]::before { background: var(--signal); }
+  .panel.waiting::after { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(var(--paper) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
+  @keyframes blink { to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #activity::before { animation: none !important; } }
 </style>
 <div id="activity" role="status" aria-live="polite" data-kind="busy">Connecting to the frame…</div>
 <main>
-  <h1>eink-frame</h1>
-  <p class="meta" id="status">connecting…</p>
+  <header class="bar"><h1 class="logo">eink-frame</h1><p id="status">connecting…</p></header>
 
-  <h2>On the panel right now</h2>
-  <div class="panel"><canvas id="screen" width="800" height="480"></canvas></div>
+  <h2 class="first">On the panel right now</h2>
+  <div class="panel raised"><canvas id="screen" width="800" height="480"></canvas></div>
 
   <h2>Show</h2>
   <form class="apps" id="apps">
-    <label><input type="radio" name="app" value="online"> Home</label>
-    <label><input type="radio" name="app" value="flights"> Planes</label>
     <label><input type="radio" name="app" value="transit"> Wiener Linien</label>
     <label><input type="radio" name="app" value="news"> ORF headlines</label>
+    <label><input type="radio" name="app" value="online"> Home</label>
+    <label><input type="radio" name="app" value="flights"> Planes</label>
     <label><input type="radio" name="app" value="debug"> Debug</label>
   </form>
 
@@ -170,7 +159,7 @@
     </details>
     <h2>Preview</h2>
     <p class="meta" id="map-status">The map comes from OpenStreetMap (via OpenFreeMap) and is drawn here in your browser.</p>
-    <div class="panel"><canvas id="map" width="800" height="480"></canvas></div>
+    <div class="panel raised"><canvas id="map" width="800" height="480"></canvas></div>
     <p><button type="button" id="send" disabled>Send to frame</button></p>
 
     <h2>Planes</h2>
@@ -251,9 +240,12 @@
     </fieldset>
     <p class="meta">In between full refreshes the panel only redraws what changed, without the black flash. Faster means paler black and a bit more ghosting.</p>
   </form>
+  <h2>If something is off</h2>
+  <p>Plug in USB-C and give it a minute. Most things sort themselves out then.
+    Still stuck? Connect the frame to a computer and let <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> look at it:
+    the code and the instructions are at <a href="https://frame.k4.at" target="_blank" rel="noopener">frame.k4.at</a>.</p>
   <h2>Start over</h2>
-  <p class="meta">Erases the Wi-Fi, all settings and maps. The frame then shows its setup screen with a QR code, like on the first day.
-    Without a browser: hold the frame's button for 10 seconds (3 seconds: only set up the Wi-Fi again).</p>
+  <p class="meta">Erases the Wi-Fi, all settings and maps. The frame then shows its setup screen with a QR code, like on the first day.</p>
   <button type="button" id="factory">Reset everything</button>
 </main>
 <script type="module" src="main.js"></script>

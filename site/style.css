@@ -1,0 +1,60 @@
+/* Layout of the website; type, colours, .bar and .raised are in brand.css (generated, see brand/) */
+body { font-size: 17px; line-height: 1.55; }
+header, main, footer { width: min(100% - 64px, 1056px); margin: 0 auto; }
+nav { display: flex; gap: 28px; font-size: 16px; }
+nav a { padding: 8px 0; }
+h1 { font-size: clamp(52px, 8.4vw, 104px); line-height: .92; margin: 0 0 28px; }
+h2 { font-size: 32px; line-height: 1.1; letter-spacing: -.035em; }
+p { margin: 0 0 14px; }
+.lead { font-size: 22px; line-height: 1.4; letter-spacing: -.01em; max-width: 25em; }
+.hero { display: grid; grid-template-columns: 1fr 360px; gap: 72px; align-items: end; padding: 64px 0 72px; }
+section { border-top: 2px solid var(--ink); padding: 20px 0 64px; display: grid; grid-template-columns: 4fr 8fr; gap: 24px 32px; }
+section > div { max-width: 680px; min-width: 0; padding-top: 6px; }
+ul { margin: 0; padding-left: 1.1em; }
+li { margin-bottom: 10px; }
+ul:not(.signs) li::marker { content: "■  "; font-size: .6em; }
+.steps { list-style: none; padding: 0; margin: 0; }
+.steps li { display: grid; grid-template-columns: 72px 1fr; gap: 24px; padding: 0 0 28px; margin: 0; }
+.steps img { width: 72px; height: 72px; image-rendering: pixelated; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; }
+dl { margin: 20px 0 0; }
+dl div { display: grid; grid-template-columns: 220px 1fr; gap: 4px 24px; border-top: 1px solid var(--ink); padding: 10px 0 12px; }
+dt { font-weight: 700; }
+dd { margin: 0; }
+.first { display: grid; grid-template-columns: 72px 1fr; gap: 24px; align-items: center; font-size: 20px; line-height: 1.4; }
+.first img { width: 72px; height: 72px; }
+.signs { display: flex; flex-wrap: wrap; gap: 20px 28px; list-style: none; padding: 0; margin: 0 0 24px; }
+.signs li { margin: 0; font-size: 14px; font-weight: 700; }
+.signs img { display: block; width: 72px; height: 72px; margin-bottom: 6px; }
+code { font: 15px/1.6 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+pre { margin: 18px 13px 30px 0; }
+pre code { display: block; padding: 14px 18px; overflow-x: auto; background: var(--paper); }
+footer { border-top: 4px solid var(--ink); padding-top: 16px; padding-bottom: 56px; margin-top: 0; font-size: 15px; display: flex; gap: 32px; justify-content: space-between; }
+footer strong { white-space: nowrap; }
+footer span { max-width: 62ch; }
+
+/* The frame: one bit, like the real panel. The checkbox is somebody walking past. */
+.frame { border: 16px solid var(--ink); padding: 36px 30px; background: var(--paper); position: relative; }
+.frame::after { content: ""; position: absolute; left: 50%; bottom: -25px; width: 20px; height: 20px; margin-left: -10px; background: var(--ink); border-radius: 50%; }
+.demo:has(input:checked) .frame::after { background: var(--signal); }
+.panel { aspect-ratio: 480 / 800; display: flex; flex-direction: column; font-weight: 700; font-size: 16px; line-height: 1.25; letter-spacing: -.01em; }
+.panel .top { display: flex; justify-content: space-between; font-size: 22px; letter-spacing: -.03em; border-bottom: 3px solid var(--ink); padding-bottom: 6px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.row { display: grid; grid-template-columns: 34px 1fr auto; padding: 5px 0; font-variant-numeric: tabular-nums; }
+.status { margin-top: auto; text-align: right; font-size: 10px; letter-spacing: 0; }
+.walk { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 32px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.walk input { width: 22px; height: 22px; margin: 0; accent-color: var(--signal); }
+.awake { display: none; }
+.demo:has(input:checked) .awake { display: inline; }
+.demo:has(input:checked) .asleep { display: none; }
+
+@media (max-width: 860px) {
+  header, main, footer { width: calc(100% - 40px); }
+  .hero, section { grid-template-columns: minmax(0, 1fr); }
+  .hero { gap: 44px; padding: 36px 0 48px; }
+  .demo { max-width: 340px; width: 100%; margin: 0 auto; }
+  section { gap: 12px; padding-bottom: 44px; }
+  .two, dl div { grid-template-columns: minmax(0, 1fr); }
+  .steps li, .first { grid-template-columns: 56px 1fr; gap: 18px; }
+  .steps img, .first img { width: 56px; height: 56px; }
+  footer { flex-direction: column; gap: 12px; }
+}

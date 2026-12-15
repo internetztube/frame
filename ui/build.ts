@@ -3,8 +3,10 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
+import { withLogo } from '../brand/build.ts'
 
-const options: esbuild.BuildOptions = { entryPoints: ['src/web/main.ts'], bundle: true, format: 'esm', target: 'es2022', loader: { '.png': 'dataurl' } }
+const options: esbuild.BuildOptions = { entryPoints: ['src/web/main.ts'], bundle: true, format: 'esm', target: 'es2022', loader: { '.png': 'dataurl', '.woff2': 'dataurl' },
+  plugins: [{ name: 'brand', setup: (b) => b.onLoad({ filter: /brand\.css$/ }, (a) => ({ contents: withLogo(readFileSync(a.path, 'utf8')), loader: 'css' })) }] }
 
 if (process.argv[2] === 'dev') {
   const ctx = await esbuild.context({ ...options, outdir: 'src/web' })

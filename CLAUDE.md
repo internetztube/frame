@@ -113,3 +113,13 @@ Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until
 - Hardware is never the ideal on paper: thresholds are named calibration knobs (`*_MV`, `*_C`, `partialFrames`),
   keep them that way.
 - Smallest change that works; no new dependency for what a few lines do.
+
+## Brand: "One bit"
+- What the panel can do is what the brand may do: ink `#111`, paper `#fff`, one spot colour `#d63900` (it stands for the motion
+  sensor: awake, attention). No grey tones: grey is a dither pattern. Inter in two weights. Pictograms are 24 x 24 pixel art.
+- Signature of every surface: bold title left, value right, thick rule below (like the departure board). Logo: frame with its sensor dot.
+- One source, `brand/`: `brand.css` (website + control panel), `portal.css` (Wi-Fi dialog, on top of WiFiManager's styles),
+  `build.ts` (pictograms, logo, generates `site/brand.css`, `site/icons/`, `firmware/src/portal.h`). Don't edit the generated files.
+- `site/` is the website (English + `/de/`, no build, no JavaScript), deployed with `npx wrangler deploy`.
+- Website and leaflet advertise Wiener Linien and ORF only, plus "it can become anything"; the flights app exists but isn't advertised.
+- Help always starts with: plug in USB-C and wait a minute. Never mention buttons.

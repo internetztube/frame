@@ -66,3 +66,4 @@ struct App {
   bool rotates; // draws in the current orientation (epd width/height), not fixed 800x480
 };
 extern const App apps[];
+extern const uint8_t *const SANS[7]; // Inter Bold 9, 11, 14, 17, 20, 24 and 6 (transit.cpp)

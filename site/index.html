@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eink-frame</title>
+<meta name="description" content="An e-ink picture frame you can hack: setup, help, safety and code.">
+<link rel="icon" href="/icons/logo.svg">
+<link rel="stylesheet" href="/brand.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="bar"><a class="logo" href="/">eink-frame</a>
+  <nav><a href="https://github.com/internetztube/frame">GitHub</a><a href="/de/" lang="de" hreflang="de">Deutsch</a></nav></div>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <h1>One frame. Any&nbsp;idea.</h1>
+      <p class="lead">A picture frame with an e-ink display, a battery and a motion sensor. It comes with apps for Wiener Linien and ORF. And it can become pretty much anything else.</p>
+    </div>
+    <div class="demo">
+      <div class="frame">
+        <div class="panel" role="group" aria-label="Example of the departure board">
+          <div class="top"><span>Abfahrten</span><span>14:05</span></div>
+          <div class="row"><span>U4</span><span>Heiligenstadt</span><span><span class="asleep">alle 4 min</span><span class="awake">2</span></span></div>
+          <div class="row"><span>U4</span><span>Hütteldorf</span><span><span class="asleep">alle 4 min</span><span class="awake">5</span></span></div>
+          <div class="row"><span>U6</span><span>Floridsdorf</span><span><span class="asleep">alle 5 min</span><span class="awake">1</span></span></div>
+          <div class="row"><span>U6</span><span>Siebenhirten</span><span><span class="asleep">alle 5 min</span><span class="awake">3</span></span></div>
+          <div class="status"><span class="asleep">ASLEEP 14:05, next 15:05</span><span class="awake">LIVE MOTION 192.168.x.x</span></div>
+        </div>
+      </div>
+      <label class="walk"><input type="checkbox"> Somebody walks past</label>
+    </div>
+  </div>
+  <section>
+    <h2>What it shows</h2>
+    <div>
+<div class="two">
+<div><h3>Wiener Linien</h3>The next departures of your stops, with service notices.</div>
+<div><h3>ORF</h3>The current headlines of orf.at.</div>
+</div>
+<p style="margin-top:24px"><strong>Everything else is up to you.</strong> An app is one small file. Weather, calendar, shopping list, the next match: if it can be fetched and drawn in black and white, the frame can show it.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Set it up</h2>
+    <div>
+<ol class="steps">
+<li><img src="/icons/charge.svg" alt="" width="72" height="72"><div><h3>Charge it</h3>USB-C, like a phone. The battery level is in the bottom right corner of the display.</div></li>
+<li><img src="/icons/wifi.svg" alt="" width="72" height="72"><div><h3>Connect it</h3>Scan the QR code on the display, join the frame's own network and pick your Wi-Fi.</div></li>
+<li><img src="/icons/chip.svg" alt="" width="72" height="72"><div><h3>Choose what it shows</h3>Open the address from the bottom right corner in a browser on the same Wi-Fi. Pick the app, your stops and the orientation there.</div></li>
+<li><img src="/icons/place.svg" alt="" width="72" height="72"><div><h3>Place it</h3>The motion sensor sits at the bottom and looks down. Put the frame where you walk past.</div></li>
+</ol>
+    </div>
+  </section>
+  <section>
+    <h2>How it behaves</h2>
+    <div>
+<p>With nobody around it sleeps and fetches new data once an hour. Movement wakes it. One minute after the last movement it goes back to sleep.</p>
+<p>Awake, departures are refreshed every 30 seconds and headlines every 5 minutes. Every 10 minutes the display flashes once to clean itself.</p>
+<p>One charge should last one to two months. That is an estimate: the more often somebody walks past, the shorter.</p>
+    </div>
+  </section>
+  <section>
+    <h2>If something is off</h2>
+    <div>
+<p class="first"><img src="/icons/charge.svg" alt="" width="72" height="72"><span><strong>First of all, plug in USB-C</strong> and give it a minute. That settles most things.</span></p>
+<p>Still stuck? Tell the person who gave it to you. Or connect it to a computer and let <a href="https://claude.com/claude-code">Claude Code</a> find the fault: it can read what the frame reports over USB.</p>
+<dl>
+<div><dt>NO WI-FI</dt><dd>Check your router, or wait 30 seconds in front of the frame: the QR code comes back and you can set up the Wi-Fi again.</dd></div>
+<div><dt>NO INTERNET</dt><dd>The Wi-Fi works, the data source doesn't answer. Usually passes by itself.</dd></div>
+<div><dt>LOW BATTERY, PLEASE CHARGE</dt><dd>15 % or less. Plug in USB-C.</dd></div>
+<div><dt>Battery empty</dt><dd>It switched itself off. Plug in USB-C, it comes back within ten minutes.</dd></div>
+<div><dt>Too hot</dt><dd>Unplug the charger and take the frame out of the sun. It comes back once it has cooled down.</dd></div>
+<div><dt>Battery problem</dt><dd>Unplug the charger and don't charge it again until somebody has looked at the battery.</dd></div>
+<div><dt>Start over</dt><dd>“Reset everything” on the frame's web page erases the Wi-Fi and all settings.</dd></div>
+</dl>
+    </div>
+  </section>
+  <section>
+    <h2>Make it yours</h2>
+    <div>
+<p>The frame is yours, code included. Connect it to a computer over USB-C and change whatever you like.</p>
+<pre class="raised"><code>git clone https://github.com/internetztube/frame.git
+cd frame/firmware
+./flash.sh</code></pre>
+<p>The easy way is <a href="https://claude.com/claude-code">Claude Code</a>: open the repository and say what you want, for example “Build me a weather app”. The <a href="https://github.com/internetztube/frame#hacking-it">README</a> explains what you need and how to write an app by hand.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Battery and safety</h2>
+    <div>
+<ul class="signs"><li><img src="/icons/nofire.svg" alt="" width="72" height="72">No fire</li><li><img src="/icons/dry.svg" alt="" width="72" height="72">Keep dry</li><li><img src="/icons/nopierce.svg" alt="" width="72" height="72">Don't pierce</li><li><img src="/icons/indoor.svg" alt="" width="72" height="72">Indoors only</li><li><img src="/icons/fragile.svg" alt="" width="72" height="72">Fragile</li></ul>
+<p>There is a rechargeable lithium-ion battery inside.</p>
+<ul>
+<li><strong>Don't</strong> open, pierce, bend, crush or short-circuit the battery.</li>
+<li>Keep it away from fire, heat and water. Use the frame indoors.</li>
+<li>Charge it with a normal 5 V charger, not under a blanket and not in the sun.</li>
+<li>Swollen, very hot, damaged or smelling? Unplug the charger, stop using the frame and bring the battery to a collection point.</li>
+</ul>
+    </div>
+  </section>
+  <section>
+    <h2>Disposal</h2>
+    <div>
+<p>Electronics and batteries do not belong in the household waste. Bring them to a collection point for electrical waste and batteries. In Austria this is free, and shops that sell batteries take old ones back.</p>
+<p>If you can, take the battery out first, cover its contacts with insulating tape and hand it in separately. The empty picture frame and the passepartout are not electronics: sort them by material.</p>
+    </div>
+  </section>
+  <section>
+    <h2>What it is made of</h2>
+    <div>
+<ul>
+<li>Seeed driver board with XIAO ESP32-S3 Plus</li>
+<li>7.5 inch e-paper panel, 800 × 480 pixels, black and white</li>
+<li>AM312 motion sensor</li>
+<li>Rechargeable lithium-ion battery</li>
+<li>IKEA picture frame with a passepartout</li>
+</ul>
+    </div>
+  </section>
+</main>
+<footer><strong>frame.k4.at</strong><span>Built by hand from bought parts. Not a commercial product, not tested or certified as a whole. Not affiliated with TRMNL, IKEA, ORF or Wiener Linien.</span></footer>
+</body>
+</html>

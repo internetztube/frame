@@ -1,0 +1,25 @@
+/* WiFiManager's pages (the dialog behind the QR code), on top of brand.css and its own styles */
+body.c, .c, body { text-align: left; font-family: Inter, system-ui, sans-serif; }
+.wrap { display: block; max-width: 440px; min-width: 0; margin: 0 auto; padding: 0 20px 40px; }
+.wrap::before { content: "eink-frame"; display: block; font: 700 20px/28px Inter, system-ui, sans-serif; letter-spacing: -.03em; padding: 16px 0 12px 36px; margin: 0 0 28px; border-bottom: 4px solid var(--ink); background: url("LOGO") 0 16px / 28px no-repeat; }
+.wrap > h1 { font-size: 34px; margin: 0 0 4px; }
+.wrap > h3 { font-weight: 400; margin: 0 0 24px; }
+.wrap div, .wrap label { margin: 0; padding: 0; }
+.wrap > div:has(> a) { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--ink); }
+.wrap > div > a { flex: 1; padding: 12px 0; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.wrap a:hover { color: var(--signal); }
+.wrap .q { float: none; padding: 0 5px; }
+.wrap label { font-weight: 700; }
+.wrap input:not([type=checkbox]) { width: 100%; min-height: 48px; padding: 10px 12px; margin: 4px 0 16px; border: 2px solid var(--ink); }
+.wrap input[type=checkbox] { width: 22px; height: 22px; margin: 0 6px 0 0; vertical-align: -5px; }
+.wrap button { width: 100%; min-height: 48px; line-height: 1.2; font-size: 16px; border: 2px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--paper); transition: none; }
+.wrap form[action^="/wifi?"] button, .wrap form[action="/"] button { background: var(--paper); color: var(--ink); }
+.wrap button:hover { background: var(--signal); border-color: var(--signal); color: var(--paper); }
+.wrap hr { display: none; }
+.wrap .msg, .wrap .msg.S, .wrap .msg.D, .wrap .msg.P { padding: 14px 16px; margin: 20px 0; border: 2px solid var(--ink); border-left-width: 10px; border-radius: 0; }
+/* WiFiManager's wording is for engineers: nothing to say on the first page unless a connection failed... */
+.wrap form[action="/wifi"] ~ .msg:not(:has(strong)) { display: none; }
+/* ...and this instead of "Trying to connect ESP to network" */
+.wrap > .msg:only-child { font-size: 0; }
+.wrap > .msg:only-child::before { content: "Saved. The frame restarts and joins your Wi-Fi now. Watch its display: if the QR code comes back, the password was wrong."; font-size: 16px; }
+.wrap .msg.D { border-color: var(--signal); }

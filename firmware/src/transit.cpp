@@ -230,7 +230,7 @@ static void fetchInfos() {
 #include "fonts/Inter_Bold_24.h"
 #include "fonts/Inter_Bold_6.h"
 
-static const uint8_t *const SANS[] = {Inter_Bold_9, Inter_Bold_11, Inter_Bold_14, Inter_Bold_17, Inter_Bold_20, Inter_Bold_24, Inter_Bold_6};
+const uint8_t *const SANS[7] = {Inter_Bold_9, Inter_Bold_11, Inter_Bold_14, Inter_Bold_17, Inter_Bold_20, Inter_Bold_24, Inter_Bold_6};
 #define BIGGEST 5
 #define SMALL 1 // station names
 #define NOTE 6  // notices: the smallest, last in SANS so the sizes 0-5 stay in order

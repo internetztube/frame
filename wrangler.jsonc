@@ -1,0 +1,7 @@
+// The website in site/: plain files, no build. Deploy: npx wrangler deploy
+{
+  "name": "frame",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" },
+  "routes": [{ "pattern": "frame.k4.at", "custom_domain": true }]
+}

@@ -12,6 +12,7 @@
 #include <esp_sleep.h>
 #include <soc/usb_serial_jtag_struct.h>
 #include "frame.h"
+#include "portal.h"
 #include "splash.h"
 
 extern bool usbPowered; // display.cpp, for the charging bolt
@@ -132,6 +133,11 @@ static void setupWifi() {
     epd.setRotation(rotation(true)); // the portal shows before any app
     showCard(SETUP_BG, SETUP_BG_P, "WIFI:T:WPA;S:" + apName + ";P:" + pass + ";;", apName, pass);
   });
+  wm.setCustomHeadElement(PORTAL_HEAD);
+  wm.setTitle("Hi.");
+  wm.setCustomMenuHTML("<form action='/wifi' method='get'><button>Choose your Wi-Fi</button></form><br/>");
+  static const char *menu[] = {"custom"}; // no info, update or exit pages: one thing to do here
+  wm.setMenu(menu, 1);
   wm.setHostname(apName.c_str());
   wm.setConfigPortalBlocking(false); // loop() keeps running: serial commands, restart after save
   wm.setConfigPortalTimeout(0);

@@ -1,17 +1,19 @@
 # eink-frame
 
+Website and manual: [frame.k4.at](https://frame.k4.at)
+
 An e-ink picture frame you can hack. A 7.5" black-and-white panel in a picture frame, a motion sensor and a
 battery; the firmware is yours to change. It runs standalone: no server, no account, no cloud.
 
-It comes with four apps:
+It comes with a few apps:
 
-- **flights**: a live map of the planes above you, with flight number and route
 - **transit**: Wiener Linien departure board for the stops and lines you pick
 - **news**: the current orf.at headlines
+- **flights**: a live map of the planes above you, with flight number and route
 - **debug**: every voltage and state on the panel (battery, sensor on battery and on USB, Wi-Fi, why it is awake). Never sleeps while shown, so it drains the battery: for finding faults, also from a photo
 - **online**: a plain "I'm on the Wi-Fi" screen
 
-The point of this repo is the fifth one: yours.
+The point of this repo is the next one: yours.
 
 ## Using the frame
 
@@ -22,6 +24,11 @@ The point of this repo is the fifth one: yours.
    app, the orientation and the passepartout window there.
 4. **Sleep.** With nobody in the room the frame sleeps and updates once an hour. Movement wakes it. While it
    sleeps the web UI is off, so the footer shows "ASLEEP" and no address.
+
+### If something is off
+
+Plug in USB-C first and give it a minute. If that does not help, tell the person who gave you the frame, or connect it to a
+computer and let Claude Code look: `firmware/serial.log` says what the frame is doing (see "Hacking it").
 
 ### No buttons
 
@@ -146,6 +153,14 @@ framebuffer), `PUT /api/bg` (1-bit backgrounds the browser rendered), `GET /api/
 
 To go back to the stock firmware: `esptool.py write_flash 0 backup/original-<mac>.bin` (the backup `flash.sh`
 made on the first run).
+
+## Website and brand
+
+`site/` is the website: plain files, no build step. Put it on Cloudflare with `npx wrangler deploy` (`wrangler.jsonc` sets the
+domain `frame.k4.at`; use your own, or delete the `routes` line to get a workers.dev address).
+
+`brand/` is the look of everything (website, control panel, Wi-Fi dialog, setup screens): black, white, one spot colour, dither
+instead of grey, Inter, pixel pictograms. After a change: `cd ui && npm run brand && npm run splash && npm run build`.
 
 ## Credits
 

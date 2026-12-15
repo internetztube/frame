@@ -1,4 +1,5 @@
 // Web UI served by the board. In dev (npm run dev) pass ?device=http://<ip> to talk to a board.
+import '../../../brand/brand.css'
 import { pack } from '../frame.ts'
 import { H, isPortrait, mat, setPortrait, W } from './orientation.ts'
 import type { FlightsConfig } from './flights.ts'
@@ -48,7 +49,7 @@ function note(text: string, kind: 'busy' | 'ok' | 'error' = 'busy') {
 function fail(e: unknown) {
   const msg = String(e instanceof Error ? e.message : e)
   // fetch's own "Failed to fetch" says nothing: the frame is asleep, off, or on another Wi-Fi
-  note(e instanceof TypeError ? "Can't reach the frame. It may be asleep: move in front of it or press its button, then try again." : msg, 'error')
+  note(e instanceof TypeError ? "Can't reach the frame. It may be asleep: move in front of it and try again. If that doesn't help, plug in USB-C." : msg, 'error')
   $('screen').parentElement!.classList.remove('waiting')
 }
 

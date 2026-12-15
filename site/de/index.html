@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eink-frame</title>
+<meta name="description" content="Ein E-Ink-Bilderrahmen zum Selberhacken: Einrichten, Hilfe, Sicherheit und Code.">
+<link rel="icon" href="/icons/logo.svg">
+<link rel="stylesheet" href="/brand.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="bar"><a class="logo" href="/de/">eink-frame</a>
+  <nav><a href="https://github.com/internetztube/frame">GitHub</a><a href="/" lang="en" hreflang="en">English</a></nav></div>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <h1>Ein Rahmen. Jede&nbsp;Idee.</h1>
+      <p class="lead">Ein Bilderrahmen mit E-Ink-Display, Akku und Bewegungssensor. Apps für Wiener Linien und ORF sind schon dabei. Und sonst kann er so ziemlich alles werden.</p>
+    </div>
+    <div class="demo">
+      <div class="frame">
+        <div class="panel" role="group" aria-label="Beispiel der Abfahrtstafel">
+          <div class="top"><span>Abfahrten</span><span>14:05</span></div>
+          <div class="row"><span>U4</span><span>Heiligenstadt</span><span><span class="asleep">alle 4 min</span><span class="awake">2</span></span></div>
+          <div class="row"><span>U4</span><span>Hütteldorf</span><span><span class="asleep">alle 4 min</span><span class="awake">5</span></span></div>
+          <div class="row"><span>U6</span><span>Floridsdorf</span><span><span class="asleep">alle 5 min</span><span class="awake">1</span></span></div>
+          <div class="row"><span>U6</span><span>Siebenhirten</span><span><span class="asleep">alle 5 min</span><span class="awake">3</span></span></div>
+          <div class="status"><span class="asleep">ASLEEP 14:05, next 15:05</span><span class="awake">LIVE MOTION 192.168.x.x</span></div>
+        </div>
+      </div>
+      <label class="walk"><input type="checkbox"> Jemand geht vorbei</label>
+    </div>
+  </div>
+  <section>
+    <h2>Was er zeigt</h2>
+    <div>
+<div class="two">
+<div><h3>Wiener Linien</h3>Die nächsten Abfahrten deiner Haltestellen, samt Störungen.</div>
+<div><h3>ORF</h3>Die aktuellen Schlagzeilen von orf.at.</div>
+</div>
+<p style="margin-top:24px"><strong>Alles andere liegt bei dir.</strong> Eine App ist eine kleine Datei. Wetter, Kalender, Einkaufsliste, das nächste Match: Was sich abrufen und in Schwarz-Weiß zeichnen lässt, kann der Rahmen zeigen.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Einrichten</h2>
+    <div>
+<ol class="steps">
+<li><img src="/icons/charge.svg" alt="" width="72" height="72"><div><h3>Aufladen</h3>Mit USB-C, wie ein Handy. Der Akkustand steht am Display rechts unten.</div></li>
+<li><img src="/icons/wifi.svg" alt="" width="72" height="72"><div><h3>Verbinden</h3>QR-Code am Display scannen, ins Netz vom Rahmen einsteigen und dein WLAN auswählen.</div></li>
+<li><img src="/icons/chip.svg" alt="" width="72" height="72"><div><h3>Aussuchen, was er zeigt</h3>Die Adresse von rechts unten im Browser öffnen, im selben WLAN. Dort wählst du die App, deine Haltestellen und die Ausrichtung.</div></li>
+<li><img src="/icons/place.svg" alt="" width="72" height="72"><div><h3>Aufstellen</h3>Der Bewegungssensor sitzt unten und schaut nach unten. Stell den Rahmen dorthin, wo du vorbeigehst.</div></li>
+</ol>
+    </div>
+  </section>
+  <section>
+    <h2>So verhält er sich</h2>
+    <div>
+<p>Ist niemand da, schläft er und holt einmal in der Stunde neue Daten. Bewegung weckt ihn auf. Eine Minute nach der letzten Bewegung schläft er wieder ein.</p>
+<p>Ist er wach, kommen neue Abfahrten alle 30 Sekunden und Schlagzeilen alle 5 Minuten. Alle 10 Minuten blitzt das Display einmal auf, um sich zu reinigen.</p>
+<p>Eine Ladung sollte ein bis zwei Monate halten. Das ist geschätzt: Je öfter jemand vorbeigeht, desto kürzer.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Wenn etwas nicht passt</h2>
+    <div>
+<p class="first"><img src="/icons/charge.svg" alt="" width="72" height="72"><span><strong>Als Erstes USB-C anstecken</strong> und eine Minute warten. Damit ist das meiste erledigt.</span></p>
+<p>Geht es noch immer nicht? Gib der Person Bescheid, die ihn dir geschenkt hat. Oder steck ihn an einen Computer und lass <a href="https://claude.com/claude-code">Claude Code</a> den Fehler suchen: Es kann mitlesen, was der Rahmen über USB meldet.</p>
+<dl>
+<div><dt>NO WI-FI</dt><dd>Schau, ob der Router läuft, oder warte 30 Sekunden vor dem Rahmen: Dann kommt der QR-Code wieder und du kannst das WLAN neu einrichten.</dd></div>
+<div><dt>NO INTERNET</dt><dd>Das WLAN geht, aber die Datenquelle antwortet nicht. Vergeht meistens von selbst.</dd></div>
+<div><dt>LOW BATTERY, PLEASE CHARGE</dt><dd>15 % oder weniger. Bitte mit USB-C aufladen.</dd></div>
+<div><dt>Battery empty</dt><dd>Er hat sich abgeschaltet. USB-C anstecken, nach spätestens zehn Minuten ist er wieder da.</dd></div>
+<div><dt>Too hot</dt><dd>Ladegerät abstecken und den Rahmen aus der Sonne nehmen. Ist er abgekühlt, kommt er von selbst wieder.</dd></div>
+<div><dt>Battery problem</dt><dd>Ladegerät abstecken und nicht mehr laden, bis sich jemand den Akku angeschaut hat.</dd></div>
+<div><dt>Von vorne anfangen</dt><dd>„Reset everything“ auf der Webseite vom Rahmen löscht das WLAN und alle Einstellungen.</dd></div>
+</dl>
+    </div>
+  </section>
+  <section>
+    <h2>Mach ihn zu deinem</h2>
+    <div>
+<p>Der Rahmen gehört dir, samt Code. Steck ihn mit USB-C an einen Computer und ändere, was du willst.</p>
+<pre class="raised"><code>git clone https://github.com/internetztube/frame.git
+cd frame/firmware
+./flash.sh</code></pre>
+<p>Am einfachsten geht es mit <a href="https://claude.com/claude-code">Claude Code</a>: Repository öffnen und sagen, was du willst, zum Beispiel „Bau mir eine Wetter-App“. Was du dafür brauchst und wie du eine App selbst schreibst, steht im <a href="https://github.com/internetztube/frame#hacking-it">README</a> (auf Englisch).</p>
+    </div>
+  </section>
+  <section>
+    <h2>Akku und Sicherheit</h2>
+    <div>
+<ul class="signs"><li><img src="/icons/nofire.svg" alt="" width="72" height="72">Kein Feuer</li><li><img src="/icons/dry.svg" alt="" width="72" height="72">Trocken halten</li><li><img src="/icons/nopierce.svg" alt="" width="72" height="72">Nicht anstechen</li><li><img src="/icons/indoor.svg" alt="" width="72" height="72">Nur drinnen</li><li><img src="/icons/fragile.svg" alt="" width="72" height="72">Zerbrechlich</li></ul>
+<p>Im Rahmen steckt ein Lithium-Ionen-Akku.</p>
+<ul>
+<li>Den Akku <strong>nicht</strong> öffnen, anstechen, biegen, quetschen oder kurzschließen.</li>
+<li>Von Feuer, Hitze und Wasser fernhalten. Nur drinnen verwenden.</li>
+<li>Mit einem normalen 5-V-Ladegerät laden, nicht unter einer Decke und nicht in der Sonne.</li>
+<li>Aufgebläht, sehr heiß, beschädigt oder riecht komisch? Ladegerät abstecken, den Rahmen nicht mehr verwenden und den Akku zu einer Sammelstelle bringen.</li>
+</ul>
+    </div>
+  </section>
+  <section>
+    <h2>Entsorgen</h2>
+    <div>
+<p>Elektronik und Akkus gehören nicht in den Restmüll. Bring sie zu einer Sammelstelle für Elektrogeräte und Batterien. In Österreich ist das gratis, und Geschäfte, die Batterien verkaufen, nehmen alte zurück.</p>
+<p>Wenn es geht, nimm den Akku vorher heraus, kleb die Kontakte mit Isolierband ab und gib ihn getrennt ab. Der leere Bilderrahmen und das Passepartout sind keine Elektronik: Trenn sie nach Material.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Woraus er besteht</h2>
+    <div>
+<ul>
+<li>Seeed-Treiberplatine mit XIAO ESP32-S3 Plus</li>
+<li>7,5-Zoll-E-Paper-Display, 800 × 480 Pixel, schwarz-weiß</li>
+<li>Bewegungssensor AM312</li>
+<li>Lithium-Ionen-Akku</li>
+<li>IKEA-Bilderrahmen mit Passepartout</li>
+</ul>
+    </div>
+  </section>
+</main>
+<footer><strong>frame.k4.at</strong><span>Von Hand aus gekauften Teilen gebaut. Kein kommerzielles Produkt, als Ganzes weder geprüft noch zertifiziert. Keine Verbindung zu TRMNL, IKEA, ORF oder den Wiener Linien.</span></footer>
+</body>
+</html>

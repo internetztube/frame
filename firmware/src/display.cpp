@@ -4,9 +4,6 @@
 #include <qrcode.h> // ESP-IDF's encoder
 #include "Fonts/Courier_Prime_10.h"
 #include "Fonts/Courier_Prime_16.h"
-#include "Fonts/Courier_Prime_24.h"
-#include "Fonts/Courier_Prime_32.h"
-#include "Fonts/Courier_Prime_40.h"
 #include "frame.h"
 #include "splash.h"
 
@@ -208,10 +205,10 @@ void showCard(const uint8_t *land, const uint8_t *port, const String &qr, const 
   };
   esp_qrcode_generate(&cfg, qr.c_str());
   epd.setTextColor(BBEP_BLACK, BBEP_WHITE);
-  int w = fitFont(sub, SLOT_SUB_MAX_W, {Courier_Prime_16, Courier_Prime_10});
+  int w = fitFont(sub, SLOT_SUB_MAX_W, {SANS[1], SANS[0], SANS[6]});
   epd.setCursor(cardX + SLOT_SUB_CENTER - w / 2, cardY + SLOT_SUB_DY);
   epd.print(sub.c_str());
-  fitFont(main, SLOT_MAIN_MAX_W, {Courier_Prime_40, Courier_Prime_32, Courier_Prime_24, Courier_Prime_16});
+  fitFont(main, SLOT_MAIN_MAX_W, {SANS[5], SANS[4], SANS[3], SANS[2], SANS[1], SANS[0]});
   epd.setCursor(cardX + SLOT_MAIN_DX, cardY + SLOT_MAIN_DY);
   epd.print(main.c_str());
   show(false);

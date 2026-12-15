@@ -7,6 +7,7 @@
     "test": "node src/frame.test.ts",
     "splash": "node src/splash.ts",
     "screen": "node src/screen.ts",
+    "brand": "node ../brand/build.ts",
     "build": "node build.ts",
     "dev": "node build.ts dev"
   },

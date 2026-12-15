@@ -1,0 +1,28 @@
+/* One bit: what the panel can do is what the brand may do. Ink, paper, one spot colour (the motion sensor: awake,
+   attention). Grey is always a dither pattern, never a grey tone. Inter everywhere, two weights.
+   Used by the website, the control panel (ui/) and the Wi-Fi dialog; change it here, then: cd ui && npm run brand */
+@font-face { font-family: Inter; src: url(inter.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+:root { --ink: #111; --paper: #fff; --signal: #d63900; --dither: repeating-conic-gradient(var(--ink) 0 25%, var(--paper) 0 50%) 0 0 / 4px 4px; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 400 16px/1.5 Inter, system-ui, sans-serif; text-align: left; }
+h1, h2, h3 { font-weight: 700; margin: 0; text-wrap: balance; }
+p { text-wrap: pretty; }
+h1 { font-size: 40px; line-height: 1; letter-spacing: -.045em; }
+h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.025em; }
+h3 { font-size: 17px; line-height: 1.4; letter-spacing: -.01em; }
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--signal); }
+:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
+button { font: 700 16px/1.2 Inter, system-ui, sans-serif; min-height: 44px; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); cursor: pointer; }
+button:hover, button[type=submit] { background: var(--ink); color: var(--paper); }
+button:disabled { background: var(--paper); color: var(--ink); border-style: dashed; cursor: default; }
+input { font: 400 16px/1.2 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; accent-color: var(--ink); border-radius: 0; }
+/* the signature of every page, taken from the departure board: bold title left, value right, rule below */
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-weight: 700; border-bottom: 4px solid var(--ink); padding: 16px 0 12px; }
+.bar .logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-size: 20px; letter-spacing: -.03em; }
+.bar .logo { flex: none; }
+.logo::before { content: ""; flex: none; width: 28px; height: 28px; background: url("LOGO") center / contain no-repeat; }
+/* a dithered drop shadow: the panel's way to be grey */
+.raised { position: relative; isolation: isolate; border: 3px solid var(--ink); }
+.raised::before { content: ""; position: absolute; z-index: -1; inset: 8px -13px -13px 8px; background: var(--dither);
+  clip-path: polygon(calc(100% - 10px) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - 10px), calc(100% - 10px) calc(100% - 10px)); }
