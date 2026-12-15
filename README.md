@@ -124,7 +124,7 @@ Things worth knowing before you draw:
 
 `echo <command> > firmware/serial.in` while `monitor.py` runs (`flash.sh` starts it):
 
-`app <id>` switch app, `mat` passepartout outline for gluing, `dump` framebuffer for `npm run screen`, `panel` timed full refresh, `sleep` force the
+`app <id>` switch app, `mat` passepartout outline for gluing, `pins` voltage on the three KEY pads (which one is the sensor on?), `dump` framebuffer for `npm run screen`, `panel` timed full refresh, `sleep` force the
 power saver, `portal` Wi-Fi setup, `restart`, `empty` / `hot` show the stop screens for 20 s, `nonet` fake a
 dead internet connection, `factory` erase everything.
 

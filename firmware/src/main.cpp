@@ -23,7 +23,10 @@ static bool portalAsked = false; // portal on demand: being on the Wi-Fi meanwhi
 #define MOTION_MV 400 // measured 27.11.2026: ~0 mV at rest, ~800 mV on motion (why not 3 V: open)
 #else
 #define PIN_BUTTON 5 // D4 (KEY3); hold at boot to open the setup portal
-#define PIN_MOTION 2 // D1 (KEY1, 10k pull-up on the board): motion sensor
+// D1 (KEY1, 10k pull-up on the board): motion sensor. One rule for one frame: on eink-frame-3fc4 KEY1 is
+// broken, its sensor is soldered to KEY2 (D2 = GPIO3, same pull-up). Keyed to the board's own name (from its
+// MAC), so it holds after every flash and factory reset, also from the public repo.
+#define PIN_MOTION (apName.endsWith("3fc4") ? 3 : 2)
 #define MOTION_MV 2700
 #endif
 extern int motion, motionMv; // below
@@ -173,6 +176,13 @@ static void handleSerial() {
   else if (cmd == "factory") factoryReset();
   else if (cmd == "nowifi") showStop(4, 20);   // the "no Wi-Fi" pause screen, back after 20 s
   else if (cmd == "dropwifi") WiFi.disconnect();   // footer says NO WI-FI, the setup opens after NO_WIFI_MS
+  else if (cmd == "pins") { // where is the sensor soldered? rest ~2.2 V, motion ~3.2 V; an empty KEY reads ~3.1 V
+#if !CONFIG_IDF_TARGET_ESP32C6
+    Serial.printf("pins: KEY1/GPIO2 %d mV, KEY2/GPIO3 %d mV, KEY3/GPIO5 %d mV (the firmware reads GPIO%d)\n",
+                  (int)analogReadMilliVolts(2), (int)analogReadMilliVolts(3), (int)analogReadMilliVolts(5), PIN_MOTION);
+    pinMode(PIN_BUTTON, INPUT_PULLUP); // the reading switched it to analog
+#endif
+  }
   else if (cmd == "nonet") netResult(false), netFailSince -= 61000; // footer says NO INTERNET until a fetch works again
   else if (cmd == "find d9") findD9 = millis() | 1; // D9 blinks for 10 min: find the pad with a multimeter
   else if (cmd == "sleep") sleepPending = true; // try the power saver on USB (the console drops while it sleeps)
@@ -180,7 +190,7 @@ static void handleSerial() {
     config["app"] = cmd.substring(4);
     saveConfig();
     startApp();
-  } else Serial.printf("commands: portal | dump | panel | mat | nowifi | dropwifi | restart | empty | hot | nonet | factory | sleep | find d9 | app <id>  (motion: %d, %d mV)\n", motion, motionMv);
+  } else Serial.printf("commands: portal | dump | panel | mat | pins | nowifi | dropwifi | restart | empty | hot | nonet | factory | sleep | find d9 | app <id>  (motion: %d, %d mV)\n", motion, motionMv);
 }
 
 // --- motion sensor ----------------------------------------------------------------------

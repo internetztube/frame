@@ -29,7 +29,7 @@ static String span(uint32_t s) {
   return b;
 }
 
-static const char *resetWhy() {
+const char *resetWhy() { // also in /api/status
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON: return "power on";
     case ESP_RST_SW: return "restart";

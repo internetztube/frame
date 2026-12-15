@@ -25,6 +25,7 @@ extern const char *awakeWhy;
 extern uint32_t awakeUntil, sleptMs;
 extern bool usbPowered;
 bool motionStuck();
+const char *resetWhy(); // debug.cpp
 
 static void json(int code, const JsonDocument &doc) {
   String s;
@@ -94,6 +95,7 @@ void webInit() {
     doc["awake"] = usbPowered ? "computer on usb" : awakeWhy;
     doc["awakeForS"] = max(0, (int)(awakeUntil - millis()) / 1000);
     doc["sleptS"] = sleptMs / 1000;
+    doc["lastStart"] = resetWhy(); // "brownout": the supply sagged, "crash" / "watchdog": the firmware
     doc["sleepMv"] = String(sleepMvMin) + "-" + String(sleepMvMax); // what it read while asleep
     doc["motionEdges"] = motionEdges;
     doc["motionStuck"] = motionStuck();      // "motion" for 15 min straight: ignored, see main.cpp
