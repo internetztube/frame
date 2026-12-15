@@ -1,5 +1,5 @@
 /* Layout of the website; type, colours, .bar and .raised are in brand.css (generated, see brand/) */
-body { font-size: 17px; line-height: 1.55; }
+body { font-size: 17px; line-height: 1.55; overflow-x: clip; }
 header, main, footer { width: min(100% - 64px, 1056px); margin: 0 auto; }
 nav { display: flex; gap: 28px; font-size: 16px; }
 nav a { padding: 8px 0; }
@@ -47,7 +47,33 @@ footer span { max-width: 62ch; }
 .demo:has(input:checked) .awake { display: inline; }
 .demo:has(input:checked) .asleep { display: none; }
 
+/* The buyer's guide: the one inverted block on the page */
+.btn { display: inline-block; padding: 12px 20px; font-size: 17px; font-weight: 700; text-decoration: none; background: var(--ink); color: var(--paper); }
+.btn:hover { background: var(--signal); color: var(--paper); }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 24px 0 0; }
+.go a:not(.btn) { padding: 12px 0; font-weight: 700; }
+.buy { background: var(--ink); color: var(--paper); margin: 0 calc(50% - 50vw); padding: 56px 0 64px; }
+.buy + section { border-top: 0; padding-top: 56px; }
+.buy > div { width: min(100% - 64px, 1056px); margin: 0 auto; }
+.buy h2 { font-size: clamp(34px, 4.6vw, 52px); line-height: 1.02; margin-bottom: 14px; }
+.buy a:not(.btn):hover { color: var(--paper); text-decoration-thickness: 3px; }
+.buy .btn { background: var(--paper); color: var(--ink); }
+.buy .btn:hover { background: var(--signal); color: var(--paper); }
+.list { list-style: none; counter-reset: n; padding: 0; margin: 36px 0 28px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.list li { counter-increment: n; border-top: 4px solid var(--paper); padding-top: 14px; margin: 0; }
+.list li::before { content: counter(n); display: block; font-size: 64px; line-height: 1; font-weight: 700; letter-spacing: -.04em; margin-bottom: 14px; }
+.list h3, .then { font-size: 22px; line-height: 1.25; letter-spacing: -.02em; margin-bottom: 6px; }
+.then { margin-top: 44px; }
+.do { margin: 0 0 24px; padding: 0; list-style: none; counter-reset: n; }
+.do li { counter-increment: n; display: block; position: relative; border-top: 1px solid var(--paper); padding: 11px 0 12px 40px; margin: 0; }
+.do li::before { content: counter(n); position: absolute; left: 0; font-weight: 700; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
 @media (max-width: 860px) {
+  .buy { padding: 40px 0 44px; }
+  .buy > div { width: calc(100% - 40px); }
+  .list { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   header, main, footer { width: calc(100% - 40px); }
   .hero, section { grid-template-columns: minmax(0, 1fr); }
   .hero { gap: 44px; padding: 36px 0 48px; }

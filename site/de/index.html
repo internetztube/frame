@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eink-frame</title>
-<meta name="description" content="Ein E-Ink-Bilderrahmen zum Selberhacken: Einrichten, Hilfe, Sicherheit und Code.">
+<meta name="description" content="Ein Bilderrahmen, der dir sagt, wann deine U-Bahn fährt. Was er kann, was du brauchst und wie du selber einen baust.">
 <link rel="icon" href="/icons/logo.svg">
 <link rel="stylesheet" href="/brand.css">
 <link rel="stylesheet" href="/style.css">
@@ -18,7 +18,8 @@
   <div class="hero">
     <div>
       <h1>Ein Rahmen. Jede&nbsp;Idee.</h1>
-      <p class="lead">Ein Bilderrahmen mit E-Ink-Display, Akku und Bewegungssensor. Apps für Wiener Linien und ORF sind schon dabei. Und sonst kann er so ziemlich alles werden.</p>
+      <p class="lead">Er schaut aus wie ein gedrucktes Bild. Dann gehst du vorbei, er wacht auf und sagt dir, wann deine U-Bahn fährt. Kein Kabel an der Wand, kein Konto, kein Abo.</p>
+      <p class="go"><a class="btn" href="#build">Selber bauen</a><a href="#setup">Ich hab schon einen</a></p>
     </div>
     <div class="demo">
       <div class="frame">
@@ -38,14 +39,35 @@
     <h2>Was er zeigt</h2>
     <div>
 <div class="two">
-<div><h3>Wiener Linien</h3>Die nächsten Abfahrten deiner Haltestellen, samt Störungen.</div>
-<div><h3>ORF</h3>Die aktuellen Schlagzeilen von orf.at.</div>
+<div><h3>Deine nächste U-Bahn</h3>Live-Abfahrten deiner Haltestellen der Wiener Linien. Ein Blick, und du weißt, ob du rennen musst.</div>
+<div><h3>Die Nachrichten</h3>Die Schlagzeilen von orf.at. Nur die Schlagzeilen, nichts zum Scrollen.</div>
 </div>
-<p style="margin-top:24px"><strong>Alles andere liegt bei dir.</strong> Eine App ist eine kleine Datei. Wetter, Kalender, Einkaufsliste, das nächste Match: Was sich abrufen und in Schwarz-Weiß zeichnen lässt, kann der Rahmen zeigen.</p>
+<p style="margin-top:24px"><strong>Und alles, was dir noch einfällt.</strong> Das Wetter, dein Kalender, die Einkaufsliste. Sag Claude Code, was du sehen willst, und es baut es dir.</p>
     </div>
   </section>
-  <section>
-    <h2>Einrichten</h2>
+  <div class="buy" id="build">
+    <div>
+    <h2>Bau dir selber einen. Du brauchst drei Dinge.</h2>
+    <p class="lead">Das Schwierige kommt in einer Schachtel: Display, kleiner Computer und Akku sind ein Bausatz.</p>
+    <ol class="list">
+<li><h3>Der Bausatz</h3><p>„TRMNL 7.5" (OG) DIY Kit“ von Seeed Studio. Display, Computer und Akku. 44,90 US-Dollar plus Versand, Stand Dezember 2026.</p><a class="btn" href="https://www.seeedstudio.com/TRMNL-7-5-Inch-OG-DIY-Kit-p-6481.html">Zum Bausatz</a></li>
+<li><h3>Ein Bewegungssensor</h3><p>Such nach „AM312“. Er ist winzig und weckt den Rahmen auf, wenn du vorbeigehst.</p></li>
+<li><h3>Ein Bilderrahmen</h3><p>Einer mit Passepartout, das ist der Karton-Rand innen. Der Ausschnitt: 139 × 89 mm. Tief genug für den Akku.</p></li>
+    </ol>
+    <p>Dazu: ein USB-C-Kabel, das auch Daten überträgt, ein Lötkolben für drei Drähte und ein Computer mit Mac oder Linux.</p>
+    <h3 class="then">Und so geht es</h3>
+    <ol class="do">
+<li><strong>Display anstecken.</strong> Ein flaches Kabel, solange noch nichts Strom hat.</li>
+<li><strong>Sensor anlöten.</strong> Drei Drähte, der Akku ist dabei abgesteckt.</li>
+<li><strong>Akku anstecken.</strong> Rot auf Plus, Schwarz auf Minus.</li>
+<li><strong>Software aufspielen.</strong> USB-C anstecken und einen Befehl ausführen, oder Claude Code machen lassen.</li>
+<li><strong>In den Rahmen damit.</strong> QR-Code am Display scannen. Fertig, er gehört dir.</li>
+    </ol>
+    <p><a href="https://github.com/internetztube/frame#build-your-own">Jeder Schritt im Detail, auf GitHub (Englisch)</a></p>
+    </div>
+  </div>
+  <section id="setup">
+    <h2>Du hast schon einen? Los geht’s</h2>
     <div>
 <ol class="steps">
 <li><img src="/icons/charge.svg" alt="" width="72" height="72"><div><h3>Aufladen</h3>Mit USB-C, wie ein Handy. Der Akkustand steht am Display rechts unten.</div></li>
@@ -56,11 +78,11 @@
     </div>
   </section>
   <section>
-    <h2>So verhält er sich</h2>
+    <h2>So lebt er</h2>
     <div>
-<p>Ist niemand da, schläft er und holt einmal in der Stunde neue Daten. Bewegung weckt ihn auf. Eine Minute nach der letzten Bewegung schläft er wieder ein.</p>
-<p>Ist er wach, kommen neue Abfahrten alle 30 Sekunden und Schlagzeilen alle 5 Minuten. Alle 10 Minuten blitzt das Display einmal auf, um sich zu reinigen.</p>
-<p>Eine Ladung sollte ein bis zwei Monate halten. Das ist geschätzt: Je öfter jemand vorbeigeht, desto kürzer.</p>
+<p>Niemand da? Er schläft und holt einmal in der Stunde neue Daten. Du gehst vorbei? Er wacht auf. Eine Minute, nachdem du weg bist, schläft er wieder ein.</p>
+<p>Solange er wach ist, kommen neue Abfahrten alle 30 Sekunden und Schlagzeilen alle 5 Minuten. Ab und zu blitzt das Display kurz schwarz auf. Das ist normal, es reinigt sich.</p>
+<p>Eine Ladung sollte ein bis zwei Monate halten. Das ist geschätzt: Je öfter du vorbeigehst, desto kürzer.</p>
     </div>
   </section>
   <section>
@@ -82,7 +104,7 @@
   <section>
     <h2>Mach ihn zu deinem</h2>
     <div>
-<p>Der Rahmen gehört dir, samt Code. Steck ihn mit USB-C an einen Computer und ändere, was du willst.</p>
+<p>Mit falschem Code geht nichts kaputt: Du kannst das Original jederzeit wieder aufspielen. Steck den Rahmen an einen Computer und ändere, was du willst.</p>
 <pre class="raised"><code>git clone https://github.com/internetztube/frame.git
 cd frame/firmware
 ./flash.sh</code></pre>

@@ -123,4 +123,6 @@ Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until
   `build.ts` (pictograms, logo, generates `site/brand.css`, `site/icons/`, `firmware/src/portal.h`). Don't edit the generated files.
 - `site/` is the website (English + `/de/`, no build, no JavaScript), deployed with `npx wrangler deploy`.
 - Website and leaflet advertise Wiener Linien and ORF only, plus "it can become anything"; the flights app exists but isn't advertised.
+- Website and README speak to somebody who has never seen the thing: short words, what it does for you first, then the buyer's guide
+  (black block "Build your own", three things to buy, five steps), then help. The battery is part of the Seeed kit.
 - Help always starts with: plug in USB-C and wait a minute. Never mention buttons.

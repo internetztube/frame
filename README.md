@@ -2,16 +2,49 @@
 
 Website and manual: [frame.k4.at](https://frame.k4.at)
 
-An e-ink picture frame you can hack. A 7.5" black-and-white panel in a picture frame, a motion sensor and a
-battery; the firmware is yours to change. It runs standalone: no server, no account, no cloud.
+It looks like a printed picture. Then you walk past, and it wakes up and tells you when your train leaves.
 
-It comes with a few apps:
+No cable on the wall, no account, no subscription, no cloud. And if you want it to show something else, tell Claude
+Code, and it builds that for you.
 
-- **transit**: Wiener Linien departure board for the stops and lines you pick
+## Build your own
+
+### What to buy
+
+| | What | Good to know |
+| --- | --- | --- |
+| 1 | **[TRMNL 7.5" (OG) DIY Kit](https://www.seeedstudio.com/TRMNL-7-5-Inch-OG-DIY-Kit-p-6481.html)** by Seeed Studio | Display, small computer **and battery** (2000 mAh) in one box, nothing else to buy for it. 44.90 US dollars plus shipping (December 2026) |
+| 2 | **Motion sensor "AM312"** | Tiny. It wakes the frame when you walk past. The firmware expects one |
+| 3 | **Picture frame with a passepartout** | Opening 139 x 89 mm, deep enough for the battery. Another size works too: set it on the frame's web page |
+
+Also: a USB-C cable that carries data, a soldering iron for three wires, a Mac or Linux computer.
+
+### How to build it
+
+1. **Plug in the display.** Open the latch, push the flat cable in straight, close the latch. Always without power: no
+   USB, no battery.
+2. **Solder the sensor**, with the battery unplugged. Three wires:
+
+   | AM312 | goes to |
+   | --- | --- |
+   | VIN | battery connector, plus |
+   | GND | battery connector, minus |
+   | OUT | KEY1 button, the pad that reads about 3.2 V when the button is not pressed |
+
+3. **Connect the battery.** Red to plus, black to minus. Check it twice.
+4. **Load the software.** Plug in USB-C, then do what [Hacking it](#hacking-it) says: one command, or let Claude Code do it.
+5. **Put it in the frame**, sensor at the bottom, looking down. The serial command `mat` draws the outline of the
+   passepartout on the display, so you can glue it on straight.
+
+Then scan the QR code on the display, and it is yours.
+
+## What it shows
+
+- **transit**: the next departures of your Wiener Linien stops
 - **news**: the current orf.at headlines
-- **flights**: a live map of the planes above you, with flight number and route
-- **debug**: every voltage and state on the panel (battery, sensor on battery and on USB, Wi-Fi, why it is awake). Never sleeps while shown, so it drains the battery: for finding faults, also from a photo
+- **flights**: a live map of the planes above you
 - **online**: a plain "I'm on the Wi-Fi" screen
+- **debug**: every voltage and state on the display, for finding faults, also from a photo. Never sleeps, so it drains the battery
 
 The point of this repo is the next one: yours.
 
@@ -141,13 +174,7 @@ dead internet connection, `factory` erase everything.
 framebuffer), `PUT /api/bg` (1-bit backgrounds the browser rendered), `GET /api/battery` (voltage log), `PUT /api/factory`
 (erase everything; only accepted from the frame's own page).
 
-## Hardware
-
-- [TRMNL 7.5" (OG) DIY Kit](https://www.seeedstudio.com/TRMNL-7-5-Inch-OG-DIY-Kit-p-6481.html): Seeed XIAO
-  ESP32-S3 Plus on the EE04 board, UC8179 panel, 800 x 480. The Li-ion cell is part of the kit (2000 mAh according to
-  Seeed) and sits on the battery connector, so there is none to buy
-- AM312 motion sensor (not in the kit): VIN and GND on the battery connector, together with the cell, OUT on the KEY1 button pad (the side that reads
-  about 3.2 V when the button is not pressed, not the ground side)
+## Other boards and stock firmware
 
 `./flash.sh c6` builds for the Seengreat ESP32-C6 E-Paper Driver Board as well. That port is experimental.
 

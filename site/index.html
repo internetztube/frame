@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eink-frame</title>
-<meta name="description" content="An e-ink picture frame you can hack: setup, help, safety and code.">
+<meta name="description" content="A picture frame that tells you when your train leaves. See what it does, what to buy and how to build one.">
 <link rel="icon" href="/icons/logo.svg">
 <link rel="stylesheet" href="/brand.css">
 <link rel="stylesheet" href="/style.css">
@@ -18,7 +18,8 @@
   <div class="hero">
     <div>
       <h1>One frame. Any&nbsp;idea.</h1>
-      <p class="lead">A picture frame with an e-ink display, a battery and a motion sensor. It comes with apps for Wiener Linien and ORF. And it can become pretty much anything else.</p>
+      <p class="lead">It looks like a printed picture. Then you walk past, and it wakes up and tells you when your train leaves. No cable on the wall, no account, no subscription.</p>
+      <p class="go"><a class="btn" href="#build">Build your own</a><a href="#setup">I already have one</a></p>
     </div>
     <div class="demo">
       <div class="frame">
@@ -38,14 +39,35 @@
     <h2>What it shows</h2>
     <div>
 <div class="two">
-<div><h3>Wiener Linien</h3>The next departures of your stops, with service notices.</div>
-<div><h3>ORF</h3>The current headlines of orf.at.</div>
+<div><h3>Your next train</h3>Live departures of your Wiener Linien stops. Look up, know if you have to run.</div>
+<div><h3>The news</h3>The headlines of orf.at. Just the headlines, nothing to scroll.</div>
 </div>
-<p style="margin-top:24px"><strong>Everything else is up to you.</strong> An app is one small file. Weather, calendar, shopping list, the next match: if it can be fetched and drawn in black and white, the frame can show it.</p>
+<p style="margin-top:24px"><strong>And whatever you come up with.</strong> The weather, your calendar, the shopping list. Tell Claude Code what you want to see, and it builds it for you.</p>
     </div>
   </section>
-  <section>
-    <h2>Set it up</h2>
+  <div class="buy" id="build">
+    <div>
+    <h2>Build your own. You need three things.</h2>
+    <p class="lead">The hard part comes in a box: display, small computer and battery are one kit.</p>
+    <ol class="list">
+<li><h3>The kit</h3><p>“TRMNL 7.5" (OG) DIY Kit” by Seeed Studio. Display, computer and battery. 44.90 US dollars plus shipping, as of December 2026.</p><a class="btn" href="https://www.seeedstudio.com/TRMNL-7-5-Inch-OG-DIY-Kit-p-6481.html">See the kit</a></li>
+<li><h3>A motion sensor</h3><p>Search for “AM312”. It is tiny, and it is what wakes the frame when you walk past.</p></li>
+<li><h3>A picture frame</h3><p>One with a passepartout, the cardboard border inside. The opening: 139 × 89 mm. Deep enough for the battery.</p></li>
+    </ol>
+    <p>Also: a USB-C cable that carries data, a soldering iron for three wires, and a Mac or Linux computer.</p>
+    <h3 class="then">Then it goes like this</h3>
+    <ol class="do">
+<li><strong>Plug in the display.</strong> One flat cable, before anything has power.</li>
+<li><strong>Solder the sensor.</strong> Three wires, with the battery unplugged.</li>
+<li><strong>Connect the battery.</strong> Red to plus, black to minus.</li>
+<li><strong>Load the software.</strong> Plug in USB-C and run one command, or let Claude Code do it.</li>
+<li><strong>Put it in the frame.</strong> Scan the QR code on the display. Done, it is yours.</li>
+    </ol>
+    <p><a href="https://github.com/internetztube/frame#build-your-own">Every step in detail, on GitHub</a></p>
+    </div>
+  </div>
+  <section id="setup">
+    <h2>You have one? Start here</h2>
     <div>
 <ol class="steps">
 <li><img src="/icons/charge.svg" alt="" width="72" height="72"><div><h3>Charge it</h3>USB-C, like a phone. The battery level is in the bottom right corner of the display.</div></li>
@@ -56,11 +78,11 @@
     </div>
   </section>
   <section>
-    <h2>How it behaves</h2>
+    <h2>How it lives</h2>
     <div>
-<p>With nobody around it sleeps and fetches new data once an hour. Movement wakes it. One minute after the last movement it goes back to sleep.</p>
-<p>Awake, departures are refreshed every 30 seconds and headlines every 5 minutes. Every 10 minutes the display flashes once to clean itself.</p>
-<p>One charge should last one to two months. That is an estimate: the more often somebody walks past, the shorter.</p>
+<p>Nobody there? It sleeps and fetches new data once an hour. You walk past? It wakes up. A minute after you are gone, it goes back to sleep.</p>
+<p>While it is awake, departures are new every 30 seconds and headlines every 5 minutes. Now and then the display flashes black for a moment. That is normal, it cleans itself.</p>
+<p>One charge should last one to two months. That is an estimate: the more often you walk past, the shorter.</p>
     </div>
   </section>
   <section>
@@ -82,7 +104,7 @@
   <section>
     <h2>Make it yours</h2>
     <div>
-<p>The frame is yours, code included. Connect it to a computer over USB-C and change whatever you like.</p>
+<p>Wrong code breaks nothing: you can always load the original again. Plug the frame into a computer and change what you like.</p>
 <pre class="raised"><code>git clone https://github.com/internetztube/frame.git
 cd frame/firmware
 ./flash.sh</code></pre>
