@@ -14,6 +14,7 @@
 #include <WiFi.h>
 #include <mbedtls/base64.h>
 #include "frame.h"
+extern int32_t clockFixMs; // main.cpp
 #include "ui.h"
 
 static WebServer server(80);
@@ -95,6 +96,7 @@ void webInit() {
     doc["awake"] = usbPowered ? "computer on usb" : awakeWhy;
     doc["awakeForS"] = max(0, (int)(awakeUntil - millis()) / 1000);
     doc["sleptS"] = sleptMs / 1000;
+    doc["clockFixMs"] = clockFixMs; // by how much the clock was off after the last sleep
     doc["lastStart"] = resetWhy(); // "brownout": the supply sagged, "crash" / "watchdog": the firmware
     doc["sleepMv"] = String(sleepMvMin) + "-" + String(sleepMvMax); // what it read while asleep
     doc["motionEdges"] = motionEdges;

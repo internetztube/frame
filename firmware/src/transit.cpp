@@ -534,7 +534,7 @@ static void render() {
     int y = infoTop + 12;
     for (int i = 0; i < shown; i++) y += note(infos[i], y, true);
   }
-  if (!rowCount) text(stops.size() ? "Warte auf Echtzeitdaten ..." : "Station im Control Panel wählen", SMALL, margin, top, sw - 2 * margin);
+  if (!rowCount) text(!stops.size() ? "Station im Control Panel wählen" : departuresOk ? "Gerade keine Abfahrten" : "Warte auf Echtzeitdaten ...", SMALL, margin, top, sw - 2 * margin);
   rows_(f, deps, cols, colW, top, infoTop - 4, true);
 
   drawFooter();

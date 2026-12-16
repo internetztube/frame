@@ -11,6 +11,7 @@
 #include <esp_mac.h>
 #include <esp_sleep.h>
 #include <soc/usb_serial_jtag_struct.h>
+#include <esp_sntp.h>
 #include "frame.h"
 #include "portal.h"
 #include "splash.h"
@@ -37,6 +38,24 @@ JsonDocument config;
 static WiFiManager wm;
 static String pass;
 static bool restartPending = false;
+
+// The clock from the internet, on boot and after every sleep: asleep the chip counts time with a rough oscillator
+// (64 s off after 2.6 h) and the hourly NTP of its own never gets its turn. Waits for the answer up to `wait` ms.
+int32_t clockFixMs = 0; // the last correction, for /api/status
+static void syncClock(uint32_t wait) {
+  struct timeval a, b;
+  gettimeofday(&a, nullptr);
+  uint32_t t = millis();
+  sntp_set_sync_status(SNTP_SYNC_STATUS_RESET);
+  // ponytail: Vienna hardcoded, make it a setting if the frame ever moves
+  configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
+  while (millis() - t < wait && sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED) delay(10);
+  if (!wait) return;
+  t = millis() - t;
+  gettimeofday(&b, nullptr);
+  clockFixMs = (b.tv_sec - a.tv_sec) * 1000 + (b.tv_usec - a.tv_usec) / 1000 - (int32_t)t;
+  Serial.printf("clock: %s after %u ms, corrected by %d ms\n", t < wait ? "set" : "no answer", (unsigned)t, (int)clockFixMs);
+}
 static const App *app = nullptr;
 static uint32_t nextTick = 0;
 static bool appPending = false;
@@ -149,8 +168,7 @@ static void setupWifi() {
     // modem sleep wakes the radio only every few 100 ms: a 64 KB upload took 12 s with it.
     // ponytail: USB powered, so off; turn it back on together with deep sleep for battery use
     WiFi.setSleep(false);
-    // clock for captions. ponytail: Vienna hardcoded, make it a setting if the frame ever moves
-    configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
+    syncClock(0);
     Serial.printf("wifi ok, ip=%s\n", WiFi.localIP().toString().c_str());
     if (prefs.getUChar("rounds", 0)) prefs.putUChar("rounds", 0);
     webInit();
@@ -339,6 +357,7 @@ static void idle() {
   for (uint32_t t = millis(); WiFi.status() != WL_CONNECTED && millis() - t < 15000;) delay(50);
   lastUpdate = millis(); // apps without a tick: count the wake-up as the redraw
   WiFi.setSleep(false);
+  if (WiFi.status() == WL_CONNECTED) syncClock(3000);
   Serial.printf("power: awake (%s), wifi %s, sensor read %d-%d mV asleep\n", present() ? "motion" : plugged ? "usb" : digitalRead(PIN_BUTTON) == LOW ? "button" : "timer",
                 WiFi.status() == WL_CONNECTED ? "ok" : "failed", sleepMvMin, sleepMvMax);
   nextTick = millis(); // redraw now
