@@ -602,18 +602,23 @@ static void drawCaption(int visible) {
   if (getLocalTime(&t, 0)) strftime(clock, sizeof(clock), "%H:%M", &t);
   // the built-in pixel font and the mono one have no middle dot
   const char *sep = st.caption == "tiny" || st.caption == "mono" ? "  /  " : "  \xC2\xB7  ";
-  String s = st.title;
-  if (clock[0]) s += (s.length() ? sep : "") + String(clock);
-  s += (s.length() ? sep : "") + String(visible) + " aircraft";
-  s = styled(s.c_str());
-  setFont(st.caption, false); // the 16 pt fonts render ~30 px: too loud for a caption
-  epd.setTextColor(st.ink, BBEP_TRANSPARENT);
   // the margins include the passepartout's black (see flightsStart), the caption sits in the style's part
   int mid = SH - my - (st.mb - my) / 2, left = max(st.ml, mx + 10), right = max(st.mr, mx + 10); // borderless styles: keep off the edge
+  setFont(st.caption, false); // the 16 pt fonts render ~30 px: too loud for a caption
+  epd.setTextColor(st.ink, BBEP_TRANSPARENT);
+  String s;
+  BB_RECT cap;
+  for (int drop = 0; drop < 3; drop++) { // a narrow area: without the place, then without the time, never cut
+    s = drop ? "" : st.title;
+    if (clock[0] && drop < 2) s += (s.length() ? sep : "") + String(clock);
+    s += (s.length() ? sep : "") + String(visible) + " aircraft";
+    s = styled(s.c_str());
+    textBox(st.caption, s.c_str(), cap);
+    if (left + cap.w <= SW - right) break;
+  }
+  if (left + cap.w > SW - right) return;
   epd.setCursor(left, st.caption == "tiny" ? mid - 4 : mid + 6);
   epd.print(s.c_str());
-  BB_RECT cap;
-  textBox(st.caption, s.c_str(), cap);
   String f = footerNote();
   int b = drawBattery(0, 0, false), gap = b ? 16 : 0;
   if (left + cap.w + 16 + b + gap + (int)f.length() * 8 > SW - right) f = footerNote(true); // portrait: no room
@@ -633,7 +638,7 @@ static void render(bool partial) {
     epd.setFont(Courier_Prime_10);
     epd.setTextColor(BBEP_BLACK, BBEP_WHITE);
     epd.setCursor(40, 60);
-    epd.print("No map for this orientation yet.");
+    epd.print("No map for this size yet.");
     epd.setCursor(40, 84);
     epd.print("Open the control panel and send one.");
   }
@@ -725,7 +730,8 @@ void flightsStart() {
   matInset(mx, my);
   st.ml = (st.ml + mx) & ~7, st.mr = (st.mr + mx) & ~7, st.mt += my, st.mb += my;
   // a map rendered for the other orientation would come out as noise: wait for the UI to send a new one
-  bool fits = (int)(meta["w"] | W) == SW;
+  bool fits = (int)(meta["w"] | W) == SW && (int)(meta["h"] | SH) == SH; // or for another area of the screen
+  if (!fits) Serial.printf("flights: the map is %d x %d, the area %d x %d\n", (int)(meta["w"] | 0), (int)(meta["h"] | 0), SW, SH);
   if (!bg) bg = (uint8_t *)heap_caps_malloc_prefer(FRAME_BYTES, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT); // the C6 board has no PSRAM
   if (bg && (!fits || !loadBackground("flights"))) free(bg), bg = nullptr;
   else if (bg) memcpy(bg, epd.getBuffer(), FRAME_BYTES);

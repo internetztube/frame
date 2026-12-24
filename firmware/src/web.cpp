@@ -6,6 +6,7 @@
 //   GET  /api/config   config.json, without flights.fr24Key (fr24KeySet instead)
 //   PUT  /api/config   merged into config.json, restarts the app
 //   PUT  /api/bg?app=&meta=  base64 1-bit frame   background layer for an app, meta = how it was made
+//   GET  /api/oebb?q=  station search at OeBB (they have no CORS)
 //   GET  /api/battery  battery log, "unix time,mV" every 15 min
 //   GET  /api/screen   raw framebuffer (48000 bytes, 1 = white), X-Rotation: 90 / 270 = 480 px wide rows
 #include <ESPmDNS.h>
@@ -26,6 +27,7 @@ extern const char *awakeWhy;
 extern uint32_t awakeUntil, sleptMs;
 extern bool usbPowered;
 bool motionStuck();
+String oebbStations(const String &q); // transit.cpp
 const char *resetWhy(); // debug.cpp
 
 static void json(int code, const JsonDocument &doc) {
@@ -105,6 +107,14 @@ void webInit() {
   });
 
   server.on("/api/config", HTTP_GET, []() { if (ours()) sendConfig(); });
+  server.on("/api/oebb", HTTP_GET, []() { // station search, ?q=
+    if (!ours()) return;
+    String q = server.arg("q");
+    if (q.length() < 2 || q.length() > 60) return error(400, "2 to 60 characters");
+    String found = oebbStations(q);
+    if (!found.length()) return error(502, "OeBB doesn't answer");
+    server.send(200, "application/json", found);
+  });
   server.on("/api/battery", HTTP_GET, []() { // unix time,mV every 15 min, oldest first
     if (!ours()) return;
     String csv;
@@ -120,14 +130,18 @@ void webInit() {
     JsonDocument doc;
     if (deserializeJson(doc, server.arg("plain")) || !doc.is<JsonObject>()) return error(400, "invalid json");
     // merge, don't replace: a stale browser tab only overwrites the keys it actually changed
+    String before, after; // the same settings again (a client that repeats its request): nothing to restart
+    serializeJson(config, before);
     for (JsonPair kv : doc.as<JsonObject>()) {
       if (kv.value().is<JsonObject>() && config[kv.key()].is<JsonObject>())
         for (JsonPair inner : kv.value().as<JsonObject>()) config[kv.key()][inner.key()] = inner.value();
       else config[kv.key()] = kv.value();
     }
     config["flights"].remove("fr24KeySet"); // read-only, in case a client echoes it back
-    saveConfig();
+    serializeJson(config, after);
     sendConfig();
+    if (after == before) return;
+    saveConfig();
     requestStartApp();
   });
 
@@ -168,7 +182,8 @@ void webInit() {
     }
     free(buf);
     if (!ok) return error(400, "need base64 of exactly 48000 bytes");
-    server.send(204); // the UI saves the config right after, which restarts the app once
+    server.send(204);
+    requestStartApp(); // a new map: show it (the config the UI saves right after may be the same as before)
   });
 
   server.on("/api/screen", HTTP_GET, []() {

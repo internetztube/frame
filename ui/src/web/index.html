@@ -2,6 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="eink-frame">
+<meta name="theme-color" content="#ffffff">
 <title>eink-frame</title>
 <link rel="stylesheet" href="main.css">
 <style>
@@ -14,6 +16,33 @@
   canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
   .panel { background: var(--paper); margin-right: 13px; }
   .panel.portrait { max-width: 360px; }
+  /* the frame as it hangs: black frame, passepartout, the panel in its window, its areas to tap on top */
+  .frame { --mat: 30px; padding: var(--mat); border-width: 10px; max-width: 620px; }
+  .frame canvas { outline: 1px solid var(--ink); }
+  .frame.portrait { max-width: 380px; }
+  #areas { position: absolute; inset: var(--mat); }
+  #areas button { position: absolute; min-height: 0; min-width: 0; padding: 0; border: 0; background: none; }
+  #areas .area:hover { outline: 2px dashed var(--ink); outline-offset: -2px; }
+  #areas .area[aria-pressed=true] { outline: 4px solid var(--signal); outline-offset: -4px; }
+  #areas .area.target { outline: 4px dashed var(--ink); outline-offset: -4px; background: var(--dither); opacity: .5; }
+  #areas .grip { width: 44px; height: 44px; background: var(--signal); color: var(--paper); cursor: grab; touch-action: none; display: grid; place-items: center; }
+  #areas .grip::before { content: ""; width: 18px; height: 12px; border: solid; border-width: 2px 0; background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+  /* the area that is picked: what it shows and how big */
+  .card { border: 2px solid var(--ink); margin: 24px 0 0; padding-bottom: 4px; max-width: 620px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 4px 4px 4px 14px; background: var(--ink); color: var(--paper); }
+  .card-head strong { font-size: 20px; letter-spacing: -.02em; }
+  .card-head button { border-color: var(--paper); background: var(--ink); color: var(--paper); min-height: 40px; }
+  .pick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 14px 14px 12px; }
+  .pick[hidden] { display: none; }
+  .card .alone { margin: 0; border-top: 2px solid var(--ink); }
+  .card .alone summary { padding: 12px 14px; min-height: 48px; }
+  .card .alone .pick { margin-top: 0; }
+  .card #area-note { margin: 0 14px 12px; }
+  .pick > span { flex: none; width: 100%; font-size: 14px; font-weight: 700; }
+  .pick button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+  .pick output { min-width: 64px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pick .step { min-width: 48px; padding: 0; font-size: 20px; }
+  h2.part { background: var(--ink); color: var(--paper); padding: 8px 12px; margin-top: 48px; }
   .apps { display: flex; gap: 8px; flex-wrap: wrap; }
   .apps label { display: flex; gap: 10px; align-items: center; min-height: 48px; padding: 8px 16px; border: 2px solid var(--ink); font-weight: 700; cursor: pointer; }
   .apps input { width: 20px; height: 20px; margin: 0; }
@@ -31,6 +60,7 @@
   .station strong { font-size: 18px; letter-spacing: -.02em; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 36px; padding: 4px 10px; border: 2px solid var(--ink); font-weight: 700; font-size: 15px; cursor: pointer; }
+  .own { width: 100%; min-height: 44px; margin: 8px 0; padding: 8px 12px; border: 2px solid var(--ink); }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
   .chip:has(input:checked) { background: var(--ink); color: var(--paper); }
   .chip:has(input:focus-visible) { outline: 3px solid var(--signal); outline-offset: 2px; }
@@ -64,27 +94,59 @@
   #activity[data-kind=busy]::before { background: var(--signal); animation: blink 1s steps(2, jump-none) infinite; }
   #activity[data-kind=error] { background: var(--paper); color: var(--ink); border: 3px solid var(--signal); }
   #activity[data-kind=error]::before { background: var(--signal); }
-  .panel.waiting::after { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(var(--paper) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
+  .panel.waiting::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-conic-gradient(var(--paper) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
   @keyframes blink { to { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { #activity::before { animation: none !important; } }
+  @media (max-width: 560px) {
+    main { padding: 0 16px 96px; }
+    .frame { --mat: 22px; }
+    .frame.portrait { max-width: 290px; }
+    .bar { flex-wrap: wrap; }
+    #status { text-align: left; }
+    h2 { font-size: 22px; }
+  }
+  @media (hover: none) { /* a tap leaves :hover behind on a phone */
+    button:hover:not([type=submit]):not([aria-pressed=true]):not(.grip):not(.area):not(:disabled) { background: var(--paper); color: var(--ink); }
+  }
+  #activity { bottom: calc(20px + env(safe-area-inset-bottom)); }
 </style>
 <div id="activity" role="status" aria-live="polite" data-kind="busy">Connecting to the frame…</div>
 <main>
   <header class="bar"><h1 class="logo">eink-frame</h1><p id="status">connecting…</p></header>
 
-  <h2 class="first">On the panel right now</h2>
-  <div class="panel raised"><canvas id="screen" width="800" height="480"></canvas></div>
+  <h2 class="first">Your frame</h2>
+  <p class="meta" id="areas-hint">Tap an area to set it up. The frame arranges them by itself.</p>
+  <div class="panel frame raised"><canvas id="screen" width="800" height="480"></canvas><div id="areas"></div></div>
+  <p><button type="button" id="area-add">+ Add an area</button></p>
 
-  <h2>Show</h2>
-  <form class="apps" id="apps">
-    <label><input type="radio" name="app" value="transit"> Wiener Linien</label>
-    <label><input type="radio" name="app" value="news"> ORF headlines</label>
-    <label><input type="radio" name="app" value="online"> Home</label>
-    <label><input type="radio" name="app" value="flights"> Planes</label>
-    <label><input type="radio" name="app" value="debug"> Debug</label>
-  </form>
+  <div class="card" id="spot">
+    <div class="card-head"><strong id="area-name"></strong><button type="button" id="area-remove">Remove</button></div>
+    <div class="pick" id="area-app"></div>
+    <p class="meta" id="area-note" hidden></p>
+    <div class="pick" id="area-order"></div>
+    <details class="alone"><summary>Advanced</summary>
+      <div class="pick" id="area-how"></div>
+      <div class="pick" id="area-width"></div>
+      <div class="pick" id="area-height"></div>
+      <div class="pick" id="area-alone"></div>
+    </details>
+  </div>
+
+  <section id="local" hidden>
+    <h2 class="part">Settings: Waste collection</h2>
+    <form id="local-settings" class="settings">
+      <fieldset>
+        <legend>Where (Marktgemeinde Türnitz)</legend>
+        <label><input type="radio" name="place" value="Freiland"> Freiland</label>
+        <label><input type="radio" name="place" value="Lehenrotte"> Lehenrotte</label>
+        <label><input type="radio" name="place" value="Türnitz"> Türnitz</label>
+      </fieldset>
+      <label><input type="checkbox" name="bio"> We have a bin for Biomüll</label>
+    </form>
+  </section>
 
   <section id="transit" hidden>
+    <h2 class="part">Settings: Departures</h2>
     <h2>Stations</h2>
     <div class="search">
       <input id="station-search" type="search" autocomplete="off" aria-label="Search a station">
@@ -93,6 +155,14 @@
     <ul id="stations" class="stations"></ul>
     <h2>Look</h2>
     <form id="transit-look" class="settings">
+      <fieldset>
+        <legend>Style</legend>
+        <label><input type="radio" name="look" value="board"> Board: everything, compact</label>
+        <label><input type="radio" name="look" value="clean"> Clean: no bars, lots of air, bigger type the fewer stations. Wiener Linien and Linz AG</label>
+        <label><input type="radio" name="look" value="calm"> Calm: the next departure, big. For up to 3 stations</label>
+        <label><input type="radio" name="look" value="routes"> Routes: your station's departures, and under each one the time it leaves for your change</label>
+      </fieldset>
+      <div id="routes" hidden></div>
       <fieldset>
         <legend>Colours</legend>
         <label><input type="radio" name="theme" value="dark"> White on black</label>
@@ -112,30 +182,53 @@
         <label><input type="radio" name="departures" value="3"> 3</label>
       </fieldset>
       <fieldset>
+        <legend>ÖBB trains per destination</legend>
+        <label><input type="radio" name="trains" value="0"> As many as fit</label>
+        <label><input type="radio" name="trains" value="1"> 1</label>
+        <label><input type="radio" name="trains" value="2"> 2</label>
+        <label><input type="radio" name="trains" value="3"> 3</label>
+        <label><input type="radio" name="trains" value="4"> 4</label>
+        <label><input type="radio" name="trains" value="5"> 5</label>
+        <label><input type="radio" name="trains" value="6"> 6</label>
+        <label><input type="radio" name="trains" value="8"> 8</label>
+        <label><input type="radio" name="trains" value="10"> 10</label>
+      </fieldset>
+      <fieldset>
         <legend>Columns</legend>
         <label><input type="radio" name="columns" value="1"> 1</label>
         <label><input type="radio" name="columns" value="2"> 2</label>
         <label><input type="radio" name="columns" value="3"> 3</label>
       </fieldset>
-      <p class="meta">With more than one station, each gets its own column while there are enough. Auto size: as big as it gets with all departures on the panel; a picked size is the most it may use. Long names get cut, like on the real displays.</p>
+      <p class="meta">Trains to a picked destination: number and the time they really leave, with the planned time struck through if that differs. Each station gets its own column if there are enough; fewer columns if the names don't fit. Auto size: as big as it gets with all departures on the panel; a picked size is the most it may use. Long names get cut, like on the real displays.</p>
     </form>
     <h2>Service notices</h2>
     <form class="settings">
+      <fieldset id="notice-from">
+        <legend>From</legend>
+        <label><input type="checkbox" value="wl"> Wiener Linien</label>
+        <label><input type="checkbox" value="linz"> Linz AG Linien</label>
+        <label><input type="checkbox" value="oebb"> ÖBB</label>
+      </fieldset>
       <fieldset>
         <legend>For these lines</legend>
-        <div id="notice-lines" class="chips"></div>
+        <div id="notice-lines"></div>
       </fieldset>
       <fieldset id="notice-kinds">
         <legend>Which</legend>
         <label><input type="checkbox" value="stoerungkurz"> Disruptions</label>
-        <label><input type="checkbox" value="stoerunglang"> Construction and diversions</label>
+        <label><input type="checkbox" value="stoerunglang"> Construction, diversions, moved stops</label>
         <label><input type="checkbox" value="aufzugsinfo"> Lifts out of service</label>
       </fieldset>
+      <fieldset>
+        <legend>Length</legend>
+        <label><input type="checkbox" id="notice-brief"> Only the first line of each</label>
+      </fieldset>
     </form>
-    <p class="meta">Live from the Wiener Linien open data (CC BY 4.0), every 30 seconds.</p>
+    <p class="meta">Trains: the notices of the trains on the panel, and closures at the stations you picked. Live every 30 seconds from the Wiener Linien open data (CC BY 4.0), the Linz AG Linien timetable service and ÖBB Scotty.</p>
   </section>
 
   <section id="flights" hidden>
+    <h2 class="part">Settings: Planes</h2>
     <h2>Map area</h2>
     <div class="search">
       <input id="picker-search" type="search" placeholder="Airport code or place, e.g. VIE, SZG, Graz" autocomplete="off" aria-label="Search airport or place">
@@ -180,6 +273,7 @@
         <legend>Extras</legend>
         <label><input type="checkbox" name="trails"> Contrails</label>
         <label><input type="checkbox" name="home"> You are here (map center) + nearest plane</label>
+        <label><input type="checkbox" name="fill"> Frameless: only the map, to the edges of its area</label>
       </fieldset>
     </form>
 

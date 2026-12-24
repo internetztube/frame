@@ -42,7 +42,9 @@ function paper(ctx: CanvasRenderingContext2D, m: Margin, color: string) {
   ctx.lineCap = ctx.lineJoin = 'round'
 }
 
+let frameless = false // cfg.fill: the styles' frame lines stay away too
 function rule(ctx: CanvasRenderingContext2D, m: Margin, color = K, width = 1, inset = 0) {
+  if (frameless) return
   ctx.strokeStyle = color
   ctx.lineWidth = width
   ctx.strokeRect(m.l + inset + width / 2, m.t + inset + width / 2, W - m.l - m.r - 2 * inset - width, H - m.t - m.b - 2 * inset - width)
@@ -539,24 +541,35 @@ export const STYLES: Style[] = [
 export const styleById = (id?: string) => STYLES.find((s) => s.id === id) ?? STYLES[0]
 
 // renders a style; returns the title for the caption (the place at the center)
-export async function renderStyle(ctx: CanvasRenderingContext2D, cfg: FlightsConfig, style: Style) {
-  const all = await features(cfg)
+// box: the map is one area of the screen, that big, and fills it (no passepartout in it)
+export async function renderStyle(ctx: CanvasRenderingContext2D, cfg: FlightsConfig, style: Style, box?: { w: number; h: number } | null) {
   // passepartout: the style draws into the window as if it were the whole panel, paper around it
-  const { x, y } = inset(), fw = W, fh = H
+  const { x, y } = box ? { x: 0, y: 0 } : inset(), fw = W, fh = H, ow = box?.w ?? fw, oh = box?.h ?? fh
+  // the map data for the shape it is drawn in: loaded for the tall panel, a wide area had no map left and right
+  // cfg.fill: only the map, to the edges. The style draws on a sheet bigger by its margins (frame, caption band),
+  // those are cut off
+  const mg = cfg.fill ? style.margin : { l: 0, t: 0, r: 0, b: 0 }
   const win = document.createElement('canvas')
-  win.width = fw - 2 * x
-  win.height = fh - 2 * y
+  win.width = ow - 2 * x + mg.l + mg.r
+  win.height = oh - 2 * y + mg.t + mg.b
+  setSize(win.width, win.height)
+  const loading = features(cfg) // reads the size before its first await
+  setSize(fw, fh)
+  const all = await loading
   const wctx = win.getContext('2d')!
   setSize(win.width, win.height)
   try {
     const p = painter(wctx, cfg, all, style.margin)
+    frameless = !!cfg.fill
     style.draw(wctx, p, cfg)
     const c = near(p, p.places(['city', 'town', 'village']))[0]
-    return { title: c && Math.hypot(c.x - p.cx, c.y - p.cy) < 120 ? c.name : '', cx: p.cx + x, cy: p.cy + y }
+    // scale: the frame takes the radius as half the height it sees, the sheet was higher
+    return { title: c && Math.hypot(c.x - p.cx, c.y - p.cy) < 120 ? c.name : '', cx: p.cx + x - mg.l, cy: p.cy + y - mg.t, scale: (oh - 2 * y) / win.height }
   } finally {
+    frameless = false
     setSize(fw, fh)
     ctx.fillStyle = style.overlay.paper === 'black' ? '#000' : '#fff' // under the passepartout: just paper
-    ctx.fillRect(0, 0, fw, fh)
-    ctx.drawImage(win, x, y)
+    ctx.fillRect(0, 0, ow, oh)
+    ctx.drawImage(win, x - mg.l, y - mg.t)
   }
 }

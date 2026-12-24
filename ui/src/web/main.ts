@@ -1,7 +1,7 @@
 // Web UI served by the board. In dev (npm run dev) pass ?device=http://<ip> to talk to a board.
 import '../../../brand/brand.css'
 import { pack } from '../frame.ts'
-import { H, isPortrait, mat, setPortrait, W } from './orientation.ts'
+import { H, inset, isPortrait, mat, setPortrait, W } from './orientation.ts'
 import type { FlightsConfig } from './flights.ts'
 import { renderStyle, STYLES, styleById } from './styles.ts'
 import { initPicker } from './picker.ts'
@@ -47,6 +47,7 @@ function note(text: string, kind: 'busy' | 'ok' | 'error' = 'busy') {
 }
 
 function fail(e: unknown) {
+  console.error(e) // the note below is for people
   const msg = String(e instanceof Error ? e.message : e)
   // fetch's own "Failed to fetch" says nothing: the frame is asleep, off, or on another Wi-Fi
   note(e instanceof TypeError ? "Can't reach the frame. It may be asleep: move in front of it and try again. If that doesn't help, plug in USB-C." : msg, 'error')
@@ -64,9 +65,11 @@ async function drawScreen() {
   screenSum = buf.reduce((a, b, i) => (a + b * (i + 1)) | 0, rot)
   const portrait = rot === 90 || rot === 270
   const [w, h] = portrait ? [480, 800] : [800, 480]
+  // as it hangs on the wall: only what the passepartout's window shows (the content sits 2 mm = 10 px inside it)
+  const at = w === W ? inset() : { x: 0, y: 0 }, cx = Math.max(0, at.x - 10), cy = Math.max(0, at.y - 10)
   const canvas = $<HTMLCanvasElement>('screen')
-  canvas.width = w
-  canvas.height = h
+  canvas.width = w - 2 * cx
+  canvas.height = h - 2 * cy
   canvas.parentElement!.classList.toggle('portrait', portrait)
   const ctx = canvas.getContext('2d')!
   const img = ctx.createImageData(w, h)
@@ -74,7 +77,8 @@ async function drawScreen() {
     const v = buf[p >> 3] & (0x80 >> (p & 7)) ? 255 : 17
     img.data.set([v, v, v, 255], p * 4)
   }
-  ctx.putImageData(img, 0, 0)
+  ctx.putImageData(img, -cx, -cy)
+  drawLayout() // the areas lie on the picture
 }
 
 // sends only what changed; the board merges it, so another open tab can't overwrite it with old values
@@ -98,9 +102,275 @@ async function saveConfig(delta: Config) {
   note('The frame is up to date.', 'ok')
 }
 
+// The areas of the screen. config.app (+ config.span) is the first, config.below = [{app, share, span}] the others.
+// They flow into rows of 2 columns (3 in landscape): span = columns (0: all), share = % of the height of the row a part
+// starts. flow() mirrors layParts() in main.cpp, the rectangles partBegin() in display.cpp
+// An entry can have more: hours = [from, to] (only then on the screen), under = no cell of its own but the lower share %
+// of the part before it (with config.manual), and whatever comes later: all of it goes back to the frame as it came.
+// low = an under part's share while the automatic layout uses `share` for the row (never saved)
+type Part = { app: string; share: number; span: number; under?: boolean; hours?: number[]; low?: number }
+const STACKABLE: Record<string, string> = { transit: 'Departures', news: 'Headlines', local: 'Waste collection', weather: 'Weather: bike or walk', stib: 'Brussels departures', football: 'Football', council: 'EU Council', stocks: 'Quotes', flights: 'Planes' }
+const ALONE: Record<string, string> = { online: 'Welcome screen', debug: 'Debug' } // need the whole screen
+function flow(parts: Part[], cols: number, manual: boolean) {
+  const at = parts.map(() => ({ row: 0, col: 0, span: 0, from: 0, pct: 0 })), first: number[] = [], pct = [0]
+  const f = parts.map((_, i) => i).filter((i) => !i || !manual || !parts[i].under) // the parts that flow
+  let c = cols, sum = 0, from = 0
+  f.forEach((i, k) => {
+    const p = parts[i], s = p.span < 1 || p.span > cols ? cols : p.span
+    if (c + s > cols) {
+      if (k) at[f[k - 1]].span += cols - c
+      first.push(i)
+      c = 0
+    }
+    Object.assign(at[i], { row: first.length - 1, col: c, span: s })
+    c += s
+  })
+  at[f[f.length - 1]].span += cols - c
+  for (let r = 1; r < first.length; r++) sum += pct[r] = Math.min(Math.max(10, Math.min(70, parts[first[r]].share || 25)), 80 - sum - 10 * (first.length - 1 - r))
+  pct[0] = 100 - sum
+  f.forEach((i, k) => {
+    if (k && at[i].row !== at[f[k - 1]].row) from += pct[at[f[k - 1]].row]
+    Object.assign(at[i], { from, pct: pct[at[i].row] })
+  })
+  parts.forEach((p, i) => { // under: the lower part of the cell before it
+    if (f.includes(i)) return
+    const up = at[i - 1], h = Math.max(1, Math.floor((up.pct * Math.min(80, Math.max(20, Number(p.low ?? p.share) || 40))) / 100))
+    at[i] = { ...up, from: up.from + up.pct - h, pct: h }
+  })
+  return { at, first, pct }
+}
+
+// Nobody set sizes (config.manual false): the frame arranges the parts itself. Mirrors layParts() in main.cpp
+function arrange(parts: Part[], cols: number): Part[] {
+  const wide = (id: string) => ['news', 'flights', 'football'].includes(id), weight = (id: string) => (['transit', 'flights', 'football', 'news'].includes(id) ? 3 : 2)
+  const pair = cols === 3 || parts.length >= 3, row: number[] = []
+  let rows = 0, inRow = cols
+  for (const [i, p] of parts.entries()) {
+    if (!i || wide(p.app) || !pair || inRow >= cols) rows++, (inRow = wide(p.app) ? cols : 1)
+    else inRow++
+    row.push(rows - 1)
+  }
+  const w = Array.from({ length: rows }, (_, r) => Math.max(...parts.filter((_, i) => row[i] === r).map((p) => weight(p.app))))
+  const total = w.reduce((a, b) => a + b, 0)
+  return parts.map((p, i) => {
+    const k = row.filter((r) => r === row[i]).length, j = row.slice(0, i).filter((r) => r === row[i]).length
+    return { ...p, ...(p.under ? { low: p.low ?? p.share } : {}), span: k === 1 ? 0 : cols === 3 && k === 2 ? (j ? 1 : 2) : 1, share: Math.floor((100 * w[row[i]]) / total) }
+  })
+}
+
+let drawLayout = () => {}
+let mapBox: { w: number; h: number } | null = null // the map is one area among others: its size in px (display.cpp, partBegin())
+let refitMap = (_send: boolean) => {} // render the map for that size, and send it
+let pickedApp = '' // the app of the area that is picked: its settings are the ones on the page
+function initLayout() {
+  const areas = $('areas'), add = $<HTMLButtonElement>('area-add'), remove = $<HTMLButtonElement>('area-remove')
+  const top = String(config.app ?? 'online')
+  let parts: Part[] = [{ app: top, share: 0, span: Number(config.span) || 0 }]
+  // not on the screen now (outside its hours: inHours() in main.cpp, by this browser's clock), unknown here or one too many:
+  // kept as it is and saved back behind the entry it came after (null: at the start)
+  const off: { after: string | null; part: Part }[] = [], rest: Part[] = []
+  const inHours = ({ hours: h }: Part, now = new Date().getHours()) => {
+    if (!h) return true
+    const from = Number(h[0]) || 0, to = Number(h[1] ?? 24)
+    return from <= to ? now >= from && now < to : now >= from || now < to
+  }
+  let after: string | null = null
+  for (const p of (config.below as Part[] | undefined) ?? []) {
+    if (p.app in STACKABLE && inHours(p) && rest.length < 4 && p.app !== top && !rest.some((r) => r.app === p.app))
+      rest.push({ ...p, share: Number(p.share) || (p.under ? 40 : 25), span: Number(p.span) || 0 })
+    else off.push({ after, part: p })
+    after = p.app
+  }
+  if (top in STACKABLE) parts.push(...rest)
+  let sel = 0, dragging = false, manual = !!config.manual, mapKey = ''
+  let parked: Part[] = top in STACKABLE ? [] : rest // wait while one app has the whole screen
+  const cols = () => (W > H ? 3 : 2)
+  const title = (id: string) => STACKABLE[id] ?? ALONE[id] ?? id
+  const commit = () => {
+    sel = Math.max(0, Math.min(sel, parts.length - 1))
+    const me = parts[sel], plain = parts.findIndex((p) => !p.hours && !p.under)
+    if (plain > 0) parts.unshift(...parts.splice(plain, 1)) // config.app is a name only: a part with hours or under can't be the first
+    sel = parts.indexOf(me)
+    if (!manual) parts = arrange(parts, cols())
+    const f = flow(parts, cols(), manual)
+    f.first.forEach((i, r) => r && (parts[i].share = f.pct[r])) // what the frame makes of it
+    config.app = parts[0].app
+    config.span = parts[0].span
+    const below = [...parts.slice(1), ...parked].map(({ low, ...p }) => (low === undefined ? p : { ...p, share: low }))
+    for (const o of off) below.splice(o.after === null ? 0 : below.findIndex((p) => p.app === o.after) + 1 || below.length, 0, o.part)
+    config.below = below
+    config.manual = manual
+    showSections() // draws the areas too
+    const key = JSON.stringify(mapBox)
+    const refit = key !== mapKey && parts.some((p) => p.app === 'flights') // the map's area has another size: it needs a new map
+    mapKey = key
+    saveConfig({ app: config.app, span: config.span, below: config.below, manual }).then(() => refit && refitMap(true), fail)
+  }
+  const button = (text: string, key: string, click: () => void, pressed?: boolean) => {
+    const b = document.createElement('button')
+    Object.assign(b, { type: 'button', textContent: text })
+    b.dataset.k = key
+    if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed))
+    b.addEventListener('click', click)
+    return b
+  }
+  const label = (text: string) => Object.assign(document.createElement('span'), { textContent: text })
+  const fill = (id: string, show: boolean, ...kids: (Node | string)[]) => {
+    $(id).hidden = !show
+    $(id).replaceChildren(...(show ? kids : []))
+  }
+  const swap = (i: number, j: number) => {
+    const a = parts[i], b = parts[j] // the areas (share, span) stay, the apps change places and take the rest along
+    parts[i] = { ...b, share: a.share, span: a.span }
+    parts[j] = { ...a, share: b.share, span: b.span }
+    sel = j
+    commit()
+  }
+  const move = (i: number, j: number) => { // takes that place, the others move up
+    parts.splice(j, 0, ...parts.splice(i, 1))
+    sel = j
+    commit()
+  }
+  add.addEventListener('click', () => {
+    const free = Object.keys(STACKABLE).find((id) => !parts.some((p) => p.app === id) && !off.some((o) => o.part.app === id))
+    if (!free || parts.length >= 5) return // PARTS in main.cpp
+    parts.push({ app: free, share: 25, span: 0 })
+    sel = parts.length - 1
+    commit()
+  })
+  remove.addEventListener('click', () => (parts.splice(sel, 1), commit()))
+  queueMicrotask(() => (mapKey = JSON.stringify(mapBox))) // after the first draw: the map on the frame is taken to fit
+
+  return () => {
+    if (dragging) return
+    const focus = (document.activeElement as HTMLElement | null)?.dataset?.k
+    const n = cols()
+    if (!manual) parts = arrange(parts, n)
+    const f = flow(parts, n, manual), me = parts[sel], stack = parts[0].app in STACKABLE, many = parts.length > 1
+    pickedApp = me.app
+    // where each area is in the picture (the canvas shows the passepartout's window only)
+    const { x: mx, y: my } = inset(), cx = Math.max(0, mx - 10), cy = Math.max(0, my - 10)
+    const room = H - 2 * my - 22, // 22: FOOTER_H in frame.h
+       x0 = Math.max(0, mx - 6), colW = Math.floor((W - 2 * x0) / n)
+    const pc = (v: number, off: number, size: number) => `${Math.max(0, Math.min(100, ((v - off) / (size - 2 * off)) * 100))}%`
+    const box = (i: number) => {
+      const o = f.at[i], end = o.col + o.span >= n
+      const xa = o.col ? x0 + o.col * colW : 0, xb = end ? W : x0 + (o.col + o.span) * colW
+      const ya = o.row ? my + Math.floor((room * o.from) / 100) : 0, yb = o.from + o.pct >= 100 ? (many ? my + room : H) : my + Math.floor((room * (o.from + o.pct)) / 100)
+      return { left: pc(xa, cx, W), right: pc(W - xb, cx, W), top: pc(ya, cy, H), bottom: pc(H - yb, cy, H) }
+    }
+    const fl = many ? parts.findIndex((p) => p.app === 'flights') : -1
+    if (fl < 0) mapBox = null
+    else { // as partBegin() cuts it: as wide as the other parts' content, whole bytes
+      const o = f.at[fl], edge = (mx + 7) & ~7
+      const l = o.col ? (x0 + o.col * colW + 8) & ~7 : edge, r = o.col + o.span >= n ? W - edge : (x0 + (o.col + o.span) * colW) & ~7
+      const ya = Math.floor((room * o.from) / 100), yb = o.from + o.pct >= 100 ? room : Math.floor((room * (o.from + o.pct)) / 100)
+      mapBox = { w: r - l, h: yb - ya }
+    }
+    const spots = parts.map((p, i) => {
+      const b = button('', `area${i}`, () => ((sel = i), showSections()), i === sel)
+      b.className = 'area'
+      b.setAttribute('aria-label', `${title(p.app)}: set this area up`)
+      Object.assign(b.style, box(i))
+      return b
+    })
+    const grip = button('', 'grip', () => {})
+    grip.className = 'grip'
+    grip.setAttribute('aria-label', `Move ${title(me.app)}: drag it to where it should go, or use the arrow keys`)
+    Object.assign(grip.style, { top: box(sel).top, right: box(sel).right })
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      try { grip.setPointerCapture(e.pointerId) } catch {}
+      dragging = true
+      let over = -1
+      const drag = (e: PointerEvent) => { // not `move`: that one puts the area in its new place
+        const r = areas.getBoundingClientRect()
+        over = spots.findIndex((s, i) => {
+          const q = s.getBoundingClientRect()
+          return i !== sel && e.clientX >= q.left && e.clientX < q.right && e.clientY >= q.top && e.clientY < q.bottom
+        })
+        spots.forEach((s, i) => s.classList.toggle('target', i === over))
+        Object.assign(grip.style, { left: `${e.clientX - r.left - 22}px`, top: `${e.clientY - r.top - 22}px`, right: 'auto' }) // follows the finger
+      }
+      const drop = () => {
+        if (!dragging) return
+        dragging = false
+        grip.removeEventListener('pointermove', drag)
+        if (over >= 0) move(sel, over)
+        else drawLayout()
+      }
+      grip.addEventListener('pointermove', drag)
+      grip.addEventListener('pointerup', drop, { once: true })
+      grip.addEventListener('pointercancel', drop, { once: true })
+    })
+    grip.addEventListener('keydown', (e) => {
+      const to = sel + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : 0)
+      if (to !== sel && parts[to]) e.preventDefault(), move(sel, to)
+    })
+    areas.replaceChildren(...spots, ...(many ? [grip] : []))
+    $('areas-hint').textContent = many ? 'Tap an area to set it up. Drag the orange handle onto another area to put it there: the others move on. The frame arranges them by itself.' : stack ? 'One app fills the screen. Add an area to show more.' : 'One app fills the screen.'
+    add.hidden = !stack || parts.length >= 5
+
+    // the picked area
+    $('area-name').textContent = title(me.app)
+    remove.hidden = !many
+    fill('area-app', true, label(many ? 'This area shows' : 'The frame shows'),
+      ...Object.entries(STACKABLE).map(([id, name]) => button(name, `app-${id}`, () => {
+        const j = parts.findIndex((p) => p.app === id)
+        if (j >= 0 && j !== sel) return swap(sel, j)
+        me.app = id
+        parts.push(...parked.filter((p) => p.app !== id).slice(0, 4))
+        parked = []
+        commit()
+      }, id === me.app)))
+    // one list of apps; Planes is one of them and takes the whole screen. The rest is not for every day: Advanced
+    // the order without dragging: plain buttons
+    const earlier = button('Move up', 'up', () => move(sel, sel - 1)), later = button('Move down', 'down', () => move(sel, sel + 1))
+    earlier.disabled = sel === 0
+    later.disabled = sel === parts.length - 1
+    fill('area-order', many, label('Order (top to bottom)'), earlier, later)
+    const whole = (id: string) => button(ALONE[id], `app-${id}`, () => {
+      if (stack) parked = parts // the areas come back with the first app that shares
+      parts = [{ app: id, share: 0, span: 0 }]
+      commit()
+    }, id === me.app)
+    $('area-note').hidden = !(me.app === 'flights' && many) && stack
+    $('area-note').textContent = !stack ? `${title(me.app)} needs the whole screen.${parked.length ? ' Your other areas come back when you pick something else.' : ''}` : 'The map is drawn for exactly this area. Change the layout and a new one goes to the frame by itself.'
+    fill('area-alone', true, label('Other screens'), whole('online'), whole('debug'))
+    const widths: [number, string][] = n === 2 ? [[1, 'Half'], [2, 'Full']] : [[1, 'One third'], [2, 'Two thirds'], [3, 'Full']]
+    fill('area-how', many, label('Size and place'),
+      button('Automatic', 'auto', () => ((manual = false), commit()), !manual),
+      button('By hand', 'hand', () => ((manual = true), commit()), manual))
+    fill('area-width', many && manual, label('Width'),
+      ...widths.map(([s, name]) => button(name, `w${s}`, () => {
+        me.span = s >= n ? 0 : s
+        const other = parts[sel + 1] ?? parts[sel - 1] // somebody has to take the rest of the row
+        if (s < n && flow(parts, n, manual).at[sel].span !== s) other.span = n - s
+        commit()
+      }, f.at[sel].span === s)))
+    const row = f.at[sel].row, to = f.pct[row + 1] !== undefined ? row + 1 : row - 1
+    const step = (by: number, text: string) => {
+      const pct = [...f.pct]
+      pct[row] += by
+      pct[to] -= by
+      const b = button(text, `h${by}`, () => {
+        f.first.forEach((i, r) => r && (parts[i].share = pct[r]))
+        commit()
+      })
+      b.className = 'step'
+      b.setAttribute('aria-label', by < 0 ? 'Lower' : 'Higher')
+      b.disabled = pct.some((v, r) => v < (r ? 10 : 20) || (r > 0 && v > 70))
+      return b
+    }
+    fill('area-height', manual && f.pct.length > 1, label('Height'), step(-5, '−'), Object.assign(document.createElement('output'), { textContent: `${f.pct[row]} %` }), step(5, '+'))
+    if (me.app === 'online' || me.app === 'debug') $('area-alone').closest('details')!.open = true
+    if (focus) document.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus()
+  }
+}
+
 function showSections() {
-  $('flights').hidden = (config.app ?? 'online') !== 'flights'
-  $('transit').hidden = config.app !== 'transit'
+  drawLayout()
+  for (const id of ['transit', 'local', 'flights']) $(id).hidden = pickedApp !== id
 }
 
 function base64(bytes: Uint8Array) {
@@ -118,7 +388,7 @@ function initFlights() {
   for (const k of ['lat', 'lon', 'radius'] as const) (form.elements.namedItem(k) as HTMLInputElement).value = String(cfg[k])
   let frame: Uint8Array | null = null
   let area: FlightsConfig = { ...cfg, style: styleById(cfg.style).id }
-  let rendered = { title: '', cx: 0, cy: 0 }
+  let rendered = { title: '', cx: 0, cy: 0, w: W, h: H, scale: 1 }
 
   // gallery: one thumbnail per style, the click picks it and renders the big preview
   const thumbs = new Map<string, HTMLCanvasElement>()
@@ -140,12 +410,13 @@ function initFlights() {
 
   // canvases and the picker's frame follow the orientation
   function size() {
-    const map = $<HTMLCanvasElement>('map')
-    map.width = W
-    map.height = H
-    map.parentElement!.classList.toggle('portrait', H > W)
-    $('picker-frame').parentElement!.classList.toggle('portrait', H > W)
-    for (const t of thumbs.values()) (t.width = W * 0.3), (t.height = H * 0.3)
+    const map = $<HTMLCanvasElement>('map'), { w, h } = mapBox ?? { w: W, h: H }
+    map.width = w
+    map.height = h
+    map.parentElement!.classList.toggle('portrait', h > w)
+    $('picker-frame').parentElement!.classList.toggle('portrait', h > w)
+    $('picker-frame').style.aspectRatio = `${w} / ${h}`
+    for (const t of thumbs.values()) (t.width = w * 0.3), (t.height = h * 0.3)
   }
   size()
 
@@ -154,20 +425,23 @@ function initFlights() {
     send.disabled = true
     status.textContent = 'Loading map tiles…'
     const ctx = $<HTMLCanvasElement>('map').getContext('2d')!
-    rendered = await renderStyle(ctx, area, styleById(area.style))
-    frame = pack(ctx, styleById(area.style).threshold ?? 200, W, H)
+    const box = mapBox, { w, h } = box ?? { w: W, h: H }
+    area = { ...area, fill: (config.flights as Values | undefined)?.fill !== false } // frameless unless switched off
+    rendered = { ...(await renderStyle(ctx, area, styleById(area.style), box)), w, h }
+    frame = new Uint8Array(48000).fill(255) // the frame takes whole framebuffers: a smaller map is its first rows
+    frame.set(pack(ctx, styleById(area.style).threshold ?? 200, w, h))
     status.textContent = 'This is exactly what the panel will show, planes come on top.'
     send.disabled = false
   }
 
   async function renderGallery() {
-    const big = document.createElement('canvas')
-    big.width = W
-    big.height = H
+    const big = document.createElement('canvas'), box = mapBox, { w, h } = box ?? { w: W, h: H }
+    big.width = w
+    big.height = h
     const bctx = big.getContext('2d')!
     for (const st of STYLES) {
-      await renderStyle(bctx, area, st)
-      pack(bctx, st.threshold ?? 200, W, H)
+      await renderStyle(bctx, area, st, box)
+      pack(bctx, st.threshold ?? 200, w, h)
       const t = thumbs.get(st.id)!.getContext('2d')!
       t.imageSmoothingQuality = 'high'
       t.drawImage(big, 0, 0, t.canvas.width, t.canvas.height)
@@ -211,7 +485,8 @@ function initFlights() {
     try {
       // how the image was made travels with it: the board projects and styles the planes with this
       const st = styleById(area.style)
-      const meta = { ...area, w: W, h: H, cx: rendered.cx, cy: rendered.cy, title: rendered.title, margin: st.margin, overlay: st.overlay }
+      const bare = area.fill ? { radius: area.radius * rendered.scale, margin: { l: 0, t: 0, r: 0, b: 0 }, overlay: { ...st.overlay, caption: 'none' } } : {}
+      const meta = { ...area, w: rendered.w, h: rendered.h, cx: rendered.cx, cy: rendered.cy, title: rendered.title, margin: st.margin, overlay: st.overlay, ...bare }
       await api(`/api/bg?app=flights&meta=${encodeURIComponent(JSON.stringify(meta))}`, { method: 'PUT', body: base64(frame) })
       await saveConfig({ app, flights: area })
       status.textContent = 'Sent. The frame redraws in a few seconds.'
@@ -220,11 +495,16 @@ function initFlights() {
     }
     send.disabled = false
   }
-  send.addEventListener('click', () => sendMap())
+  send.addEventListener('click', () => sendMap(String(mapBox ? config.app : 'flights')))
+  refitMap = (now) => {
+    size()
+    refresh().then(() => now && sendMap(String(config.app ?? 'flights')))
+  }
 
   // portrait <-> landscape: the map is rendered for one shape, so render and send it again
   return {
     async reorient() {
+      drawLayout() // the map's area may have another size now
       size()
       picker.show(area.lat, area.lon, area.radius) // same area, the frame has a new shape
       await refresh()
@@ -296,14 +576,6 @@ async function init() {
   const battery = (status.battery ?? -1) >= 0 ? ` · battery ${status.battery} % (${((status.batteryMv ?? 0) / 1000).toFixed(2)} V)` : ''
   $('status').textContent = `${status.name} · ${status.ip} · Wi-Fi ${status.rssi} dBm${battery} · up ${Math.round(status.uptime / 60)} min`
   config = await api<Config>('/api/config')
-  const form = $<HTMLFormElement>('apps')
-  const radio = form.querySelector<HTMLInputElement>(`input[value="${config.app ?? 'online'}"]`)
-  if (radio) radio.checked = true
-  form.addEventListener('change', (e) => {
-    config.app = (e.target as HTMLInputElement).value
-    showSections() // answers the click right away, the save follows
-    saveConfig({ app: config.app }).catch(fail)
-  })
   showSections()
   setPortrait(isPortrait(config.rotation ?? 90))
   Object.assign(mat, { w: Number(config.matW ?? 141), h: Number(config.matH ?? 91) }) // defaults as in matInset()
@@ -313,10 +585,17 @@ async function init() {
   // defaults mirror the firmware's fallbacks (flights.cpp, display.cpp)
   bindSettings(
     $('plane-settings'),
-    { labels: 'callsign', size: 1, trails: true, home: false },
+    { labels: 'callsign', size: 1, trails: true, home: false, fill: true },
     () => (config.flights ?? {}) as Values,
-    (v) => saveConfig({ flights: v }),
+    (v) => {
+      const fill = (config.flights as Values | undefined)?.fill !== false
+      return saveConfig({ flights: v }).then(() => void (!!v.fill !== fill && refitMap(true))) // another map
+    },
   )
+  drawLayout = initLayout()
+  showSections()
+  if (mapBox) refitMap(false) // the preview in the size of its area
+  bindSettings($('local-settings'), { place: 'Freiland', bio: true }, () => ({ ...(config.local as Values | undefined) }), (v) => saveConfig({ local: { ...(config.local as Values | undefined), ...v } }))
   bindSettings(
     $('display-settings'),
     { power: 'saver', idleMin: 60, fullEvery: 10, partialFrames: 15, rotation: 90, matW: 141, matH: 91 },

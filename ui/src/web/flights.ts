@@ -5,7 +5,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { H, W } from './orientation.ts'
 
-export type FlightsConfig = { lat: number; lon: number; radius: number; style?: string }
+export type FlightsConfig = { lat: number; lon: number; radius: number; style?: string; fill?: boolean }
 export type Margin = { l: number; t: number; r: number; b: number }
 export type Feature = { layer: string; props: Record<string, unknown>; type: number; rings: [number, number][][] } // lat/lon
 
@@ -40,7 +40,7 @@ const tileY = (lat: number, z: number) => {
 // one download per area, all styles (and the gallery) draw from it
 const cache = new Map<string, Promise<Feature[]>>()
 export function features(cfg: FlightsConfig): Promise<Feature[]> {
-  const key = `${cfg.lat},${cfg.lon},${cfg.radius}`
+  const key = `${cfg.lat},${cfg.lon},${cfg.radius},${W}x${H}` // the shape decides how far the map reaches to the sides
   if (!cache.has(key)) {
     cache.clear()
     cache.set(key, load(cfg).catch((e) => (cache.delete(key), Promise.reject(e))))
@@ -50,8 +50,10 @@ export function features(cfg: FlightsConfig): Promise<Feature[]> {
 
 async function load(cfg: FlightsConfig): Promise<Feature[]> {
   const p = projector(cfg)
-  // ~3-5 tiles across the screen: enough detail, generalised for the scale
-  const z = Math.max(4, Math.min(14, Math.round(Math.log2(360 / (p.east - p.west))) + 2))
+  // ~6-10 tiles across the screen: a zoom deeper than the scale needs, because the tiles only have the smaller
+  // roads from there on (roads "ended" where they became a lesser class). Not more than 64 tiles
+  let z = Math.max(4, Math.min(14, Math.round(Math.log2(360 / (p.east - p.west))) + 3))
+  while (z > 4 && (tileX(p.east, z) - tileX(p.west, z) + 1) * (tileY(p.south, z) - tileY(p.north, z) + 1) > 64) z--
   const meta = await fetch(TILEJSON).then((r) => r.json())
   const url: string = meta.tiles[0]
   const jobs: Promise<Feature[]>[] = []
@@ -117,7 +119,15 @@ export function painter(ctx: CanvasRenderingContext2D, cfg: FlightsConfig, all: 
     ctx.fillStyle = style
     ctx.fill('evenodd')
   }
+  let minor = false
+  const lesser = (color: string) => { // every road goes on to where it really ends. The lesser, the lighter: thin, dashed, dotted
+    minor = true
+    stroke(cls('transportation', 'tertiary', 'minor'), 1, color, [1, 4])
+    stroke(cls('transportation', 'secondary'), 1, color, [3, 3])
+    stroke(cls('transportation', 'trunk', 'primary'), 1, color)
+  }
   const stroke = (test: Test, width: number, color = '#000', dash: number[] = []) => {
+    if ((test as Test & { roads?: boolean }).roads && !minor) lesser(color) // with a style's first roads, in its colour
     trace((f) => f.type === 2 && test(f))
     ctx.strokeStyle = color
     ctx.lineWidth = width
@@ -125,7 +135,10 @@ export function painter(ctx: CanvasRenderingContext2D, cfg: FlightsConfig, all: 
     ctx.stroke()
     ctx.setLineDash([])
   }
-  const cls = (layer: string, ...c: string[]) => (f: Feature) => f.layer === layer && (!c.length || c.includes(String(f.props.class)))
+  function cls(layer: string, ...c: string[]) {
+    const test = (f: Feature) => f.layer === layer && (!c.length || c.includes(String(f.props.class)))
+    return Object.assign(test, { roads: layer === 'transportation' && c.includes('motorway') })
+  }
   // places by importance (cities first, then rank), deduplicated across tiles, inside the image
   const places = (classes = ['city', 'town']): Place[] => {
     const seen = new Set<string>()

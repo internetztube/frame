@@ -95,15 +95,97 @@ static uint32_t lastHash = 0;
 // for a 139 x 89 cut). The apps draw inside matInset() (window minus 2 mm a side), around it just their
 // paper. 7.5" panel: 163.2 x 97.92 mm for 800 x 480 px = 0.204 mm per px.
 // Mirrored in ui/src/web/orientation.ts (the map is rendered into the same rectangle)
+#define PART_PAD 6 // px between a column's content and the line to the next one ("the time more to the right")
+static int part = 0, fullW = 0;
+static bool composing = false; // all parts drew, the screen is put together
+static bool partClip = false; // the part is a screen of its own (the map): no passepartout in it // an app draws its part of the screen; fullW: the screen's real width meanwhile
 void matInset(int &x, int &y) {
   float a = config["matW"] | 0.0f, b = config["matH"] | 0.0f;
   if (a < 20 || b < 20) a = 141, b = 91; // unset (the web UI saves 0 for an empty field): the default mat, every frame has it
-  int sw = epd._bbep.width, sh = epd._bbep.height;
+  if (part && partClip) {
+    x = y = 0;
+    return;
+  }
+  int sw = fullW ? fullW : epd._bbep.width, sh = epd._bbep.height;
   int lng = lroundf((max(a, b) - 4) / 0.204f), shrt = lroundf((min(a, b) - 4) / 0.204f);
   x = max(0, (sw - (sw >= sh ? lng : shrt)) / 2), y = max(0, (sh - (sw >= sh ? shrt : lng)) / 2);
+  if (fullW && epd._bbep.width != fullW) x = PART_PAD; // in a column: a little air to the line between two
+}
+
+// --- several apps on one screen ---------------------------------------------------------------
+// No app knows about the others. Each draws at the top left of a screen that is as wide as its columns
+// (epd._bbep.width is set to that; bb_epaper derives its row length from it) and ends after its share of the height
+// (reserveH() is the rest). Its show() and drawFooter() only note that it drew; its picture is copied to where it
+// belongs in `kept`. After the last one the whole of `kept` goes on the panel with one footer. Works because every app
+// lays itself out from matInset() and the width down to "footer minus reserveH()". An app that didn't redraw keeps
+// its old picture.
+static int partX = 0, partW = 0, partY = 0, partH = 0, partTopY = 0, fullH = 0;
+static bool partL = false, partR = false, partShown = false, partPartial = true, anyShown = false, allPartial = true;
+static uint8_t kept[FRAME_BYTES];
+static int partTop() {
+  int mx, my;
+  matInset(mx, my);
+  return my;
+}
+static int partRoom() { return epd._bbep.height - 2 * partTop() - FOOTER_H; }
+int reserveH() { return part && !partClip ? partRoom() - partH : 0; }
+static void partKeep() {
+  if (!part) return;
+  const int top = partTopY, sp = (partW + 7) / 8, dp = fullW / 8, sy = partClip ? -top : 0; // the map's own screen starts at 0
+  const uint8_t *src = (const uint8_t *)epd.getBuffer();
+  auto get = [&](int x, int y) { return (src[(y + sy) * sp + (x >> 3)] & (0x80 >> (x & 7))) != 0; };
+  auto put = [&](int x, int y, bool white) {
+    uint8_t *d = kept + y * dp + (x >> 3), m = 0x80 >> (x & 7);
+    *d = white ? *d | m : *d & ~m;
+  };
+  for (int y = top; partShown && y < top + partH; y++) {
+    for (int x = 0; x < partW; x++) put(partX + x, y + partY, get(x, y));
+    if (partClip) continue;
+    // bars and rules go on to the panel's edge, under the passepartout; a line between two columns
+    for (int x = 0; partL && x < partX; x++) put(x, y + partY, get(0, y));
+    for (int x = partX + partW; partR && x < fullW; x++) put(x, y + partY, get(partW - 1, y));
+    if (!partL) put(partX, y + partY, !get(1, y)); // black on white, white through a bar
+  }
+  if (partShown) anyShown = true, allPartial &= partPartial;
+  epd._bbep.width = fullW, epd._bbep.height = fullH;
+  part = fullW = 0;
+}
+void partReset() { memset(kept, 0xFF, sizeof(kept)); }
+// The app that draws next gets `pct` % of the height, `fromPct` % down from the top, and `span` of the `cols` columns
+// from column `col`. clip: the map, which gets width and height of its area as its screen. pct 0: all have drawn,
+// put them on the panel
+void partBegin(int fromPct, int pct, int col, int span, int cols, bool clip) {
+  partKeep();
+  if (!pct) {
+    if (anyShown) composing = true, memcpy(epd.getBuffer(), kept, FRAME_BYTES), drawFooter(), show(allPartial), composing = false;
+    anyShown = false, allPartial = true;
+    return;
+  }
+  int mx, my;
+  matInset(mx, my);
+  const int room = partRoom(), w = epd._bbep.width, x0 = max(0, mx - PART_PAD), colW = (w - 2 * x0) / cols;
+  const int prevY = partY;
+  partY = room * fromPct / 100, partH = fromPct + pct >= 100 ? room - partY : room * (fromPct + pct) / 100 - partY;
+  if (partAfter && prevY + partAfter - my < partY) partH += partY - (prevY + partAfter - my), partY = prevY + partAfter - my; // closes the gap below a part that didn't need its height
+  partL = col == 0, partR = col + span >= cols;
+  partX = partL && partR ? 0 : x0 + col * colW, partW = partL && partR ? w : span * colW;
+  partTopY = my, fullH = epd._bbep.height;
+  if (clip) { // the map: a screen of its own, as wide as the other parts' content (2 mm inside the passepartout's window:
+    // right at its edge the passepartout cut the map off), whole bytes
+    const int edge = (mx + 7) & ~7;
+    const int l = partL ? edge : (x0 + col * colW + 8) & ~7, r = partR ? w - edge : (x0 + (col + span) * colW) & ~7;
+    partX = l, partW = r - l;
+  }
+  part = 1, fullW = w, partShown = false, partClip = clip;
+  epd._bbep.width = partW;
+  if (clip) epd._bbep.height = partH;
 }
 
 void show(bool partial) {
+  if (part) {
+    partShown = true, partPartial = partial;
+    return;
+  }
   // e-ink: every refresh flickers a bit and wears the panel. Same picture as on screen: don't touch it.
   uint32_t h = frameHash();
   bool fullDue = fullPending || millis() - lastFull >= (config["fullEvery"] | 10) * 60000UL;
@@ -254,13 +336,23 @@ static int pctOf(int mv) {
 // wobbles. The charger lifts the voltage (CHARGE_LIFT_MV, a calibration knob) until the cell is full (FULL_MV).
 #define CHARGE_LIFT_MV 120
 #define FULL_MV 4180
+#define DONE_MV 4080 // on the cable, at least this and flat for 10 min: charged
 bool charging();
 int batteryPct() {
   static int shown = -1;
   int mv = batteryMv();
   if (mv < 2500) return shown = -1; // no battery
   bool chg = charging();
-  int raw = chg ? (mv >= FULL_MV ? 100 : min(99, pctOf(mv - CHARGE_LIFT_MV))) : pctOf(mv);
+  // Full: the charger reached FULL_MV, or it is on the cable, high and not climbing any more. The charger switches
+  // off then and the cell relaxes to ~4.13 V: without this a full battery on the cable read 81 % for good
+  static bool full = false;
+  static int ref = 0;
+  static uint32_t refAt = 0;
+  if (!chg || mv < DONE_MV - 30) full = false, ref = 0;
+  else if (mv >= FULL_MV) full = true;
+  else if (!ref || mv > ref + 10) ref = mv, refAt = millis(); // still climbing
+  else if (mv >= DONE_MV && millis() - refAt > 10 * 60000UL) full = true;
+  int raw = chg ? (full ? 100 : min(99, pctOf(mv - CHARGE_LIFT_MV))) : pctOf(mv);
   // against the direction only when it is far off (a charger nobody noticed, a cell swapped)
   if (shown < 0 || (chg ? raw > shown : raw < shown) || abs(raw - shown) >= 10) shown = raw;
   return shown;
@@ -281,10 +373,7 @@ bool charging() {
   return up || usbPowered || mv >= 4180; // 4.18 V and more only happens on the charger: the bolt stays when full
 }
 
-int drawBattery(int x, int y, bool draw, int ink) {
-  int p = batteryPct();
-  if (p < 0) return 0;
-  String s = String(p) + "%";
+static int batteryIcon(int x, int y, int p, bool draw, int ink) { // returns the width, the gap to the text included
   bool bolt = charging();
   if (draw) {
     epd.drawRect(x, y - 1, 17, 10, ink);
@@ -296,11 +385,21 @@ int drawBattery(int x, int y, bool draw, int ink) {
         for (int c = 0; c < 5; c++)
           if (rows[r] >> (4 - c) & 1) epd.drawPixel(x + 23 + c, y - 1 + r, ink);
     }
+  }
+  return bolt ? 32 : 24;
+}
+
+int drawBattery(int x, int y, bool draw, int ink) {
+  int p = batteryPct();
+  if (p < 0) return 0;
+  String s = String(p) + "%";
+  int w = batteryIcon(x, y, p, draw, ink);
+  if (draw) {
     epd.setFont(FONT_8x8);
-    epd.setCursor(x + (bolt ? 32 : 24), y);
+    epd.setCursor(x + w, y);
     epd.print(s.c_str());
   }
-  return (bolt ? 32 : 24) + s.length() * 8;
+  return w + s.length() * 8;
 }
 
 // what the frame is doing: asleep (data of when, next update) or live, and the control panel's address
@@ -317,13 +416,13 @@ String footerNote(bool brief) {
     struct tm a, b;
     localtime_r(&now, &a), localtime_r(&next, &b);
     char s[64];
-    const char *tail = low ? "LOW BATTERY" : net ? net : "motion wakes it"; // short: the line has to fit the portrait window
-    if (now < 1700000000) snprintf(s, sizeof(s), brief ? "ASLEEP" : "ASLEEP, %s", tail); // no clock yet: no made-up time
-    else if (brief) snprintf(s, sizeof(s), "ASLEEP %02d:%02d", a.tm_hour, a.tm_min);
-    else snprintf(s, sizeof(s), "ASLEEP  %02d:%02d, next %02d:%02d, %s", a.tm_hour, a.tm_min, b.tm_hour, b.tm_min, tail);
+    const char *tail = low ? L("LOW BATTERY", "AKKU SCHWACH") : net ? net : L("motion wakes it", "Bewegung weckt"); // short: the line has to fit the portrait window
+    if (now < 1700000000) snprintf(s, sizeof(s), brief ? L("ASLEEP", "SCHLÄFT") : L("ASLEEP, %s", "SCHLÄFT, %s"), tail); // no clock yet: no made-up time
+    else if (brief) snprintf(s, sizeof(s), L("ASLEEP %02d:%02d", "SCHLÄFT %02d:%02d"), a.tm_hour, a.tm_min);
+    else snprintf(s, sizeof(s), L("ASLEEP  %02d:%02d, next %02d:%02d, %s", "SCHLÄFT  %02d:%02d, weiter %02d:%02d, %s"), a.tm_hour, a.tm_min, b.tm_hour, b.tm_min, tail);
     return s;
   }
-  if (low) return "LOW BATTERY, PLEASE CHARGE";
+  if (low) return L("LOW BATTERY, PLEASE CHARGE", "AKKU SCHWACH, BITTE LADEN");
   if (net) return net;
   String ip = WiFi.localIP().toString();
   if (strcmp(config["power"] | "saver", "saver")) return ip;
@@ -340,20 +439,43 @@ int footerW() {
   return footerNote().length() * 8 + (b ? b + 16 : 0);
 }
 
-void drawFooter() {
+static void smallPrint() { // over a map: battery and note, bottom right
   static int lastW = 0; // clear what a longer note left behind
   String s = footerNote();
   epd.setFont(FONT_8x8); // the library's tiny pixel font: real small print
   int mx, my;
   matInset(mx, my);
-  int w = footerW(), x = epd._bbep.width - mx - w - 14, y = epd._bbep.height - my - 24; // in the current rotation
+  int w = footerW(), x = epd._bbep.width - mx - w - 4, y = epd._bbep.height - my - 14; // in the current rotation
   int clear = max(w, lastW);
   lastW = w;
-  epd.fillRect(epd._bbep.width - mx - clear - 19, y - 5, clear + 10, 18, BBEP_WHITE);
+  epd.fillRect(epd._bbep.width - mx - clear - 9, y - 5, clear + 10, 18, BBEP_WHITE);
   epd.setTextColor(BBEP_BLACK, BBEP_WHITE);
   drawBattery(x, y);
   epd.setCursor(x + w - s.length() * 8, y);
   epd.print(s.c_str());
+}
+
+// a line over the whole width, below it: battery left, the control panel's address in the middle, the rest right
+void drawFooter() {
+  if (part) return;
+  if (config["app"] == "flights" && !composing) return smallPrint(); // the map alone: no footer bar over it
+  int mx, my;
+  matInset(mx, my);
+  const int w = epd._bbep.width, h = epd._bbep.height, top = h - my - FOOTER_H, left = mx + 4, right = w - mx - 4;
+  const int f = 6, y = top + 9, p = batteryPct(); // 6: the smallest font
+  epd.fillRect(0, top, w, h - top, paper);
+  epd.fillRect(0, top, w, 2, ink);
+  if (p >= 0) {
+    int x = left + batteryIcon(left, y + cap(f) / 2 - 4, p, true, ink);
+    text((String(p) + "%").c_str(), f, x, y, right - x);
+  }
+  String note = footerNote(), ip = WiFi.localIP().toString();
+  if (note.endsWith(ip)) {
+    text(ip.c_str(), f, (w - textW(ip.c_str(), f)) / 2, y, w);
+    note = note.substring(0, note.length() - ip.length());
+    note.trim();
+  }
+  text(note.c_str(), f, right - textW(note.c_str(), f), y, w);
 }
 
 bool loadBackground(const char *app) {

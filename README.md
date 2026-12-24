@@ -41,7 +41,7 @@ Then scan the QR code on the display, and it is yours.
 
 ## What it shows
 
-- **transit**: the next departures of your Wiener Linien stops
+- **transit**: the next departures and disruptions of your stops: Wiener Linien, Linz AG Linien and ÖBB trains (with planned and live time, if you like only the direct ones to the destinations you pick)
 - **news**: the current orf.at headlines
 - **flights**: a live map of the planes above you
 - **online**: a plain "I'm on the Wi-Fi" screen
@@ -198,10 +198,10 @@ instead of grey, Inter, line pictograms. After a change: `cd ui && npm run brand
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, tiles by
   [OpenFreeMap](https://openfreemap.org)
 - Plane positions: [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol); routes: [adsbdb.com](https://www.adsbdb.com)
-- Departures and stations: Wiener Linien open data, CC BY 4.0
+- Departures and stations: Wiener Linien open data, CC BY 4.0; Linz AG Linien timetable service; ÖBB Scotty
 - Airports: [OurAirports](https://ourairports.com), public domain
 - Font: [Inter](https://rsms.me/inter/), SIL Open Font License
 - Display driver: [bb_epaper](https://github.com/bitbank2/bb_epaper); Wi-Fi setup: WiFiManager; JSON: ArduinoJson
 - Pin map from [usetrmnl/trmnl-firmware](https://github.com/usetrmnl/trmnl-firmware)
 
-Code: MIT, see `LICENSE`. Not affiliated with TRMNL, ORF or Wiener Linien.
+Code: MIT, see `LICENSE`. Not affiliated with TRMNL, ORF, Wiener Linien, Linz AG or ÖBB.

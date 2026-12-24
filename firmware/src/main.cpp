@@ -57,6 +57,23 @@ static void syncClock(uint32_t wait) {
   Serial.printf("clock: %s after %u ms, corrected by %d ms\n", t < wait ? "set" : "no answer", (unsigned)t, (int)clockFixMs);
 }
 static const App *app = nullptr;
+#define PARTS 5 // apps on one screen: config.app (with config.span), then config.below = [{app, share: % of the height, span: columns}]
+// A part only at certain hours: {app, hours: [5, 13]} = from 5:00 until 13:00, [15, 2] goes over midnight. The news in
+// the morning, the matches in the evening. No clock yet: every part counts as on.
+static bool inHours(JsonObjectConst b) {
+  struct tm t;
+  if (b["hours"].isNull() || !getLocalTime(&t, 0)) return true;
+  const int from = b["hours"][0] | 0, to = b["hours"][1] | 24, h = t.tm_hour;
+  return from <= to ? h >= from && h < to : h >= from || h < to;
+}
+static uint32_t hoursMask() { // which parts are on now: another value = lay the screen out again
+  uint32_t m = 0, bit = 1;
+  for (JsonObjectConst b : config["below"].as<JsonArrayConst>()) m |= inHours(b) ? bit : 0, bit <<= 1;
+  return m;
+}
+static uint32_t shownMask = 0;
+static const App *parts[PARTS];
+static int partSpan[PARTS], partPct[PARTS], partFrom[PARTS], partCol[PARTS], partRow[PARTS], partUnder[PARTS], nParts = 1, partCols = 2;
 static uint32_t nextTick = 0;
 static bool appPending = false;
 static bool sleepPending = false;
@@ -76,6 +93,18 @@ void transitStart();
 uint32_t transitTick();
 void newsStart();
 uint32_t newsTick();
+void localStart();
+uint32_t localTick();
+void weatherStart();
+uint32_t weatherTick();
+void stibStart();
+uint32_t stibTick();
+void footballStart();
+uint32_t footballTick();
+void councilStart();
+uint32_t councilTick();
+void stocksStart();
+uint32_t stocksTick();
 void debugStart();
 uint32_t debugTick();
 
@@ -84,6 +113,12 @@ const App apps[] = {
     {"flights", flightsStart, flightsTick, true},
     {"transit", transitStart, transitTick, true},
     {"news", newsStart, newsTick, true},
+    {"local", localStart, localTick, true},
+    {"weather", weatherStart, weatherTick, true},
+    {"stib", stibStart, stibTick, true},
+    {"football", footballStart, footballTick, true},
+    {"council", councilStart, councilTick, true},
+    {"stocks", stocksStart, stocksTick, true},
     {"debug", debugStart, debugTick, true},
     {nullptr, nullptr, nullptr, false},
 };
@@ -96,18 +131,100 @@ static int rotation(bool rotates) {
   return rotates && (rot == 90 || rot == 180 || rot == 270) ? rot : 0;
 }
 
+// start or tick what is on the screen; several apps: each in its part (see partBegin()). Returns the ms until the next tick
+static uint32_t runApps(bool start) {
+  uint32_t ms = UINT32_MAX;
+  for (int i = 0; i < nParts; i++) {
+    static int used[PARTS]; // an {under: true} part follows the end of the one above it
+    partAfter = i && partUnder[i] ? used[i - 1] : 0, layUsed = 0;
+    if (nParts > 1) partBegin(partFrom[i], partPct[i], partCol[i], partSpan[i], partCols, !strcmp(parts[i]->id, "flights"));
+    if (start) parts[i]->start();
+    else ms = min(ms, parts[i]->tick());
+    if (layUsed) used[i] = layUsed;
+  }
+  if (nParts > 1) partBegin(0, 0, 0, 0, 0);
+  return ms;
+}
+
+// The parts flow into rows of 2 columns (3 in landscape): `span` columns wide each (0 = all), a part that doesn't fit
+// starts a new row, the last one of a row takes what is left. A row is as high as its first part's `share` says (10-70 %),
+// the top row gets the rest and keeps 20 % at least
+static void layParts() {
+  partCols = epd._bbep.width > epd._bbep.height ? 3 : 2;
+  if (!(config["manual"] | false)) { // nobody set sizes (web UI: "Advanced"): the frame arranges the parts itself
+    auto wide = [](const App *a) { return !strcmp(a->id, "news") || !strcmp(a->id, "flights") || !strcmp(a->id, "football"); }; // headlines, the map and the matches want the whole width
+    auto weight = [](const App *a) { return !strcmp(a->id, "transit") || !strcmp(a->id, "flights") || !strcmp(a->id, "football") || !strcmp(a->id, "news") ? 3 : 2; }; // how much of the height
+    const bool pair = partCols == 3 || nParts >= 3; // portrait: two parts are better below one another
+    int row[PARTS], w[PARTS] = {}, rows = 0, total = 0;
+    for (int i = 0, inRow = partCols; i < nParts; i++) {
+      if (!i || wide(parts[i]) || !pair || inRow >= partCols) rows++, inRow = wide(parts[i]) ? partCols : 1;
+      else inRow++;
+      row[i] = rows - 1, w[rows - 1] = max(w[rows - 1], weight(parts[i]));
+    }
+    for (int r = 0; r < rows; r++) total += w[r];
+    for (int i = 0; i < nParts; i++) {
+      int k = 0, j = 0;
+      for (int q = 0; q < nParts; q++) k += row[q] == row[i], j += q < i && row[q] == row[i];
+      partSpan[i] = k == 1 ? 0 : partCols == 3 && k == 2 ? (j ? 1 : 2) : 1;
+      partPct[i] = 100 * w[row[i]] / total;
+    }
+  }
+  int f[PARTS], nf = 0; // the parts that flow; one with {under: true} takes the lower part of the cell before it instead
+  for (int i = 0; i < nParts; i++)
+    if (!i || !partUnder[i]) f[nf++] = i;
+  int rows = 0, c = partCols, first[PARTS];
+  for (int k = 0; k < nf; k++) {
+    const int i = f[k], s = partSpan[i] < 1 || partSpan[i] > partCols ? partCols : partSpan[i];
+    if (c + s > partCols) {
+      if (k) partSpan[f[k - 1]] += partCols - c;
+      first[rows++] = i, c = 0;
+    }
+    partRow[i] = rows - 1, partCol[i] = c, partSpan[i] = s, c += s;
+  }
+  partSpan[f[nf - 1]] += partCols - c;
+  int pct[PARTS], sum = 0;
+  for (int r = 1; r < rows; r++) sum += pct[r] = min(constrain((int)partPct[first[r]], 10, 70), 80 - sum - 10 * (rows - 1 - r));
+  pct[0] = 100 - sum;
+  for (int k = 0, from = 0; k < nf; k++) {
+    const int i = f[k];
+    if (k && partRow[i] != partRow[f[k - 1]]) from += pct[partRow[f[k - 1]]];
+    partFrom[i] = from, partPct[i] = pct[partRow[i]];
+  }
+  for (int i = 1; i < nParts; i++) {
+    if (!partUnder[i] || i == f[0]) continue;
+    const int h = max(1, partPct[i - 1] * partUnder[i] / 100); // its share of that cell's height
+    partRow[i] = partRow[i - 1], partCol[i] = partCol[i - 1], partSpan[i] = partSpan[i - 1];
+    partFrom[i] = partFrom[i - 1] + partPct[i - 1] - h, partPct[i] = h; // the one above keeps the whole cell, see partAfter
+  }
+}
+
 void startApp() {
   const char *id = config["app"] | "online";
   const App *prev = app;
   app = &apps[0];
   for (const App *a = apps; a->id; a++)
     if (!strcmp(a->id, id)) app = a;
+  // more apps on the same screen: all must redraw by themselves and share (not the home card), each once
+  nParts = 1, parts[0] = app, partSpan[0] = config["span"] | 0, partPct[0] = 0, partUnder[0] = 0;
+  String names = app->id;
+  for (JsonObjectConst b : config["below"].as<JsonArrayConst>())
+    for (const App *a = apps; a->id; a++) {
+      bool twice = false;
+      for (int i = 0; i < nParts; i++) twice |= parts[i] == a;
+      if (b["app"] != a->id || twice || !a->tick || !app->tick || nParts == PARTS || !inHours(b)) continue;
+      // {under: true, share: 45} (with config.manual): no cell of its own, the lower 45 % of the part before it ("the fund under the departures")
+      partUnder[nParts] = (config["manual"] | false) && (b["under"] | false) ? constrain((int)(b["share"] | 40), 20, 80) : 0;
+      parts[nParts] = a, partSpan[nParts] = b["span"] | 0, partPct[nParts++] = b["share"] | 25, names += String(" + ") + a->id;
+    }
+  shownMask = hoursMask();
   int rot = rotation(app->rotates);
-  if (app != prev || rot != epd.getRotation()) requestFull(); // same app with new settings: partial is enough
+  requestFull(); // also for the same app with new settings: another layout left ghosts with a partial refresh
   epd.setRotation(rot);
   displayTune();
-  Serial.printf("app: %s\n", app->id);
-  app->start();
+  layParts();
+  partReset();
+  Serial.printf("app: %s\n", names.c_str());
+  runApps(true);
   nextTick = millis();
 }
 
@@ -161,6 +278,14 @@ static void setupWifi() {
   wm.setConfigPortalBlocking(false); // loop() keeps running: serial commands, restart after save
   wm.setConfigPortalTimeout(0);
   wm.setConnectTimeout(20); // without it WiFiManager gave up before the C6 had joined: "Connect to new AP Failed"
+  // a failed join restarts too: WiFi.status() stays "failed" after one refusal and WiFiManager then fails every
+  // further try of that portal within a second, whatever the password (24.12.2026)
+  wm.setBreakAfterConfig(true);
+  // why a router said no (202 = it refused the login, 15/204 = wrong password, 201 = not found): the only way to tell
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+    Serial.printf("wifi: lost, reason %d (%s), status %d\n", info.wifi_sta_disconnected.reason,
+                  WiFi.disconnectReasonName((wifi_err_reason_t)info.wifi_sta_disconnected.reason), WiFi.status());
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   portalAsked = portal;
   // portal on demand (D4 held at boot or "portal" command) or when the saved Wi-Fi doesn't work
   if (portal) wm.startConfigPortal(apName.c_str(), pass.c_str());
@@ -200,6 +325,15 @@ static void handleSerial() {
   else if (cmd == "factory") factoryReset();
   else if (cmd == "nowifi") showStop(4, 20);   // the "no Wi-Fi" pause screen, back after 20 s
   else if (cmd == "dropwifi") WiFi.disconnect();   // footer says NO WI-FI, the setup opens after NO_WIFI_MS
+  else if (cmd == "scan") { // what the frame hears: auth 3 = WPA2, 4 = WPA/WPA2, 6 = WPA3, 7 = WPA2/WPA3
+    int n = WiFi.scanNetworks();
+    for (int i = 0; i < n; i++)
+      Serial.printf("scan: %s %s ch %d %d dBm auth %d\n", WiFi.SSID(i).c_str(), WiFi.BSSIDstr(i).c_str(), (int)WiFi.channel(i), (int)WiFi.RSSI(i), (int)WiFi.encryptionType(i));
+    Serial.printf("scan: %d networks\n", n);
+  } else if (cmd.startsWith("join ")) { // "join <ssid>|<password>": a join without the portal's form in between
+    int bar = cmd.indexOf('|');
+    Serial.printf("join: begin = %d\n", (int)WiFi.begin(cmd.substring(5, bar).c_str(), cmd.substring(bar + 1).c_str()));
+  }
   else if (cmd == "pins") { // where is the sensor soldered? rest ~2.2 V, motion ~3.2 V; an empty KEY reads ~3.1 V
 #if !CONFIG_IDF_TARGET_ESP32C6
     Serial.printf("pins: KEY1/GPIO2 %d mV, KEY2/GPIO3 %d mV, KEY3/GPIO5 %d mV (the firmware reads GPIO%d)\n",
@@ -347,7 +481,7 @@ static void idle() {
   sleptMs += millis() - sleptAt;
   if ((int32_t)(millis() - awakeUntil) < 0) { // someone's there: say so right away, Wi-Fi takes a few s
     asleep = false;
-    footerOverride = present() ? "MOTION - WAKING UP ..." : plugged ? "USB - WAKING UP ..." : "WAKING UP ...";
+    footerOverride = present() ? L("MOTION - WAKING UP ...", "BEWEGUNG - WACHE AUF ...") : plugged ? L("USB - WAKING UP ...", "USB - WACHE AUF ...") : L("WAKING UP ...", "WACHE AUF ...");
     drawFooter();
     show(true);
     footerOverride = nullptr;
@@ -370,8 +504,8 @@ void netResult(bool ok) {
 }
 // one failed request is nothing (they are retried within seconds): only when it lasts
 const char *netTrouble() {
-  if (WiFi.status() != WL_CONNECTED) return asleep ? "NO WI-FI" : "NO WI-FI - SETUP OPENS IN A MOMENT";
-  if (netFailSince && (asleep || millis() - netFailSince > 60000)) return "NO INTERNET";
+  if (WiFi.status() != WL_CONNECTED) return asleep ? L("NO WI-FI", "KEIN WLAN") : L("NO WI-FI - SETUP OPENS IN A MOMENT", "KEIN WLAN - EINRICHTUNG STARTET GLEICH");
+  if (netFailSince && (asleep || millis() - netFailSince > 60000)) return L("NO INTERNET", "KEIN INTERNET");
   return nullptr;
 }
 
@@ -543,7 +677,8 @@ void loop() {
     startApp();
   }
   if (asleep && !sleepPending && !sleepy()) asleep = false, nextTick = millis(); // live again: redraw now
-  if (app && app->tick && (int32_t)(millis() - nextTick) >= 0) nextTick = millis() + app->tick(), lastUpdate = millis();
+  if (app && (int32_t)(millis() - nextTick) >= 0 && hoursMask() != shownMask) startApp(); // the hour of another part has come
+  if (app && app->tick && (int32_t)(millis() - nextTick) >= 0) nextTick = millis() + runApps(false), lastUpdate = millis();
   if (present()) stayAwake(AWAKE_MS, "motion");
   static uint32_t emptyAt = 0;
   if (millis() - emptyAt > 60000) emptyAt = millis(), checkEmpty();
@@ -559,7 +694,7 @@ void loop() {
     if (!asleep && app && app->tick) { // first the view that may go stale, then sleep
       asleep = true;
       requestFull(); // the asleep view stays for an hour: start it clean
-      app->tick();
+      runApps(false);
       return;
     }
     asleep = true, sleepPending = false;
