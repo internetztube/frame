@@ -109,7 +109,7 @@ void matInset(int &x, int &y) {
   int sw = fullW ? fullW : epd._bbep.width, sh = epd._bbep.height;
   int lng = lroundf((max(a, b) - 4) / 0.204f), shrt = lroundf((min(a, b) - 4) / 0.204f);
   x = max(0, (sw - (sw >= sh ? lng : shrt)) / 2), y = max(0, (sh - (sw >= sh ? shrt : lng)) / 2);
-  if (fullW && epd._bbep.width != fullW) x = PART_PAD; // in a column: a little air to the line between two
+  if (fullW && epd._bbep.width != fullW) x = cardLook() ? CARD_GAP / 2 : PART_PAD; // in a column: a little air to the line between two
 }
 
 // --- several apps on one screen ---------------------------------------------------------------
@@ -127,8 +127,27 @@ static int partTop() {
   matInset(mx, my);
   return my;
 }
-static int partRoom() { return epd._bbep.height - 2 * partTop() - FOOTER_H; }
-int reserveH() { return part && !partClip ? partRoom() - partH : 0; }
+static int mastH() { return paperLook() ? cap(3) + 22 : 0; }
+static int partRoom() { return epd._bbep.height - 2 * partTop() - FOOTER_H - mastH(); }
+// the paper look's head: the day big, the date at the right, a thick rule
+static void drawMast() {
+  struct tm t;
+  if (!paperLook() || !getLocalTime(&t, 0)) return;
+  static const char *const DAY[][7] = {{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}, {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}};
+  static const char *const MON[][12] = {{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"},
+      {"J\xC3\xA4nner", "Februar", "M\xC3\xA4rz", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}};
+  int mx, my;
+  matInset(mx, my);
+  const int de = *L("", "d") ? 1 : 0, w = epd._bbep.width;
+  char date[32];
+  snprintf(date, sizeof(date), de ? "%d. %s" : "%d %s", t.tm_mday, MON[de][t.tm_mon]);
+  text(DAY[de][t.tm_wday], 3, mx, my + 2, w - 2 * mx);
+  text(date, 1, w - mx - textW(date, 1), my + 2 + cap(3) - cap(1), w);
+  epd.fillRect(mx, my + cap(3) + 10, w - 2 * mx, 3, ink);
+}
+int reserveH() { return part && !partClip ? partRoom() - partH + (cardLook() ? CARD_GAP + CARD_PAD - 8 - BAND : 0) : 0; } // cards: room for the frame and the gap below
+static struct { int x0, x1, y0, y1, need; } beside; // the card at the left of the row being drawn
+static int rowEnd = 0; // cards: where the next row starts when the one above ended early
 static void partKeep() {
   if (!part) return;
   const int top = partTopY, sp = (partW + 7) / 8, dp = fullW / 8, sy = partClip ? -top : 0; // the map's own screen starts at 0
@@ -144,7 +163,41 @@ static void partKeep() {
     // bars and rules go on to the panel's edge, under the passepartout; a line between two columns
     for (int x = 0; partL && x < partX; x++) put(x, y + partY, get(0, y));
     for (int x = partX + partW; partR && x < fullW; x++) put(x, y + partY, get(partW - 1, y));
-    if (!partL) put(partX, y + partY, !get(1, y)); // black on white, white through a bar
+    if (!partL && !paperLook() && !cardLook()) put(partX, y + partY, !get(1, y)); // black on white, white through a bar
+  }
+  if (partShown && cardLook() && !partClip) { // the card: a round frame, two pixels, from the part's top to where its content ended
+    int mx, my;
+    matInset(mx, my); // still the part's own screen
+    const int x0 = partX + mx, x1 = partX + partW - mx - 1, y0 = partY + top, full = partY + top + partH - CARD_GAP, r = 9;
+    const int need = layUsed > top + 40 ? min(partY + layUsed - CARD_GAP, full) : full; // where its content ends
+    int y1 = partHug ? need : full;
+    auto frame = [&](int x0, int x1, int y0, int y1) {
+      for (int k = 0; k < 2; k++) {
+        const int a = x0 + k, b = x1 - k, c = y0 + k, d = y1 - k, q = r - k;
+        for (int x = a + q; x <= b - q; x++) put(x, c, false), put(x, d, false);
+        for (int y = c + q; y <= d - q; y++) put(a, y, false), put(b, y, false);
+        for (int i = 0; i <= q; i++) { // the corners: a quarter circle each
+          const int j = (int)lroundf(sqrtf((float)(q * q - i * i)));
+          put(a + q - i, c + q - j, false), put(a + q - j, c + q - i, false), put(b - q + i, c + q - j, false), put(b - q + j, c + q - i, false);
+          put(a + q - i, d - q + j, false), put(a + q - j, d - q + i, false), put(b - q + i, d - q + j, false), put(b - q + j, d - q + i, false);
+        }
+      }
+    };
+    // Two cards side by side end on one line ("nicht eines weiter nach unten als das andere"): the right one says so
+    // (partLevel), both end where the longer content ends, the left one's frame is drawn again and the row below moves up
+    if (partLevel && beside.x1 > 0 && beside.x1 < x0) {
+      y1 = min(max(need, beside.need), max(full, beside.y1));
+      if (beside.y1 > y1) {
+        for (int y = y1 - r; y <= beside.y1; y++)
+          for (int x = beside.x0; x <= beside.x1; x++)
+            if (y > y1 || x < beside.x0 + 2 || x > beside.x1 - 2) put(x, y, true);
+        frame(beside.x0, beside.x1, beside.y0, y1);
+      }
+      rowEnd = y1 + CARD_GAP;
+    }
+    if (partL && !partR) beside = {x0, x1, y0, y1, need};
+    else if (partL) beside = {0, 0, 0, 0, 0};
+    frame(x0, x1, y0, y1);
   }
   if (partShown) anyShown = true, allPartial &= partPartial;
   epd._bbep.width = fullW, epd._bbep.height = fullH;
@@ -157,7 +210,7 @@ void partReset() { memset(kept, 0xFF, sizeof(kept)); }
 void partBegin(int fromPct, int pct, int col, int span, int cols, bool clip) {
   partKeep();
   if (!pct) {
-    if (anyShown) composing = true, memcpy(epd.getBuffer(), kept, FRAME_BYTES), drawFooter(), show(allPartial), composing = false;
+    if (anyShown) composing = true, memcpy(epd.getBuffer(), kept, FRAME_BYTES), drawMast(), drawFooter(), show(allPartial), composing = false;
     anyShown = false, allPartial = true;
     return;
   }
@@ -166,7 +219,10 @@ void partBegin(int fromPct, int pct, int col, int span, int cols, bool clip) {
   const int room = partRoom(), w = epd._bbep.width, x0 = max(0, mx - PART_PAD), colW = (w - 2 * x0) / cols;
   const int prevY = partY;
   partY = room * fromPct / 100, partH = fromPct + pct >= 100 ? room - partY : room * (fromPct + pct) / 100 - partY;
+  partY += mastH();
   if (partAfter && prevY + partAfter - my < partY) partH += partY - (prevY + partAfter - my), partY = prevY + partAfter - my; // closes the gap below a part that didn't need its height
+  if (rowEnd && !partAfter && col == 0 && rowEnd - my < partY) partH += partY - (rowEnd - my), partY = rowEnd - my;
+  rowEnd = 0;
   partL = col == 0, partR = col + span >= cols;
   partX = partL && partR ? 0 : x0 + col * colW, partW = partL && partR ? w : span * colW;
   partTopY = my, fullH = epd._bbep.height;
@@ -470,7 +526,12 @@ void drawFooter() {
     text((String(p) + "%").c_str(), f, x, y, right - x);
   }
   String note = footerNote(), ip = WiFi.localIP().toString();
-  if (note.endsWith(ip)) {
+  struct tm now;
+  if ((config["clock"] | false) && !asleep && getLocalTime(&now, 0)) { // config.clock: the time in the middle (not asleep: it would stand still), the address stays with the state
+    char hm[6];
+    strftime(hm, sizeof(hm), "%H:%M", &now);
+    tabular(hm, 0, (w + textW("00:00", 0)) / 2, y - 2);
+  } else if (note.endsWith(ip)) {
     text(ip.c_str(), f, (w - textW(ip.c_str(), f)) / 2, y, w);
     note = note.substring(0, note.length() - ip.length());
     note.trim();

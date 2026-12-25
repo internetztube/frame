@@ -57,7 +57,7 @@ static void syncClock(uint32_t wait) {
   Serial.printf("clock: %s after %u ms, corrected by %d ms\n", t < wait ? "set" : "no answer", (unsigned)t, (int)clockFixMs);
 }
 static const App *app = nullptr;
-#define PARTS 5 // apps on one screen: config.app (with config.span), then config.below = [{app, share: % of the height, span: columns}]
+#define PARTS 6 // apps on one screen: config.app (with config.span), then config.below = [{app, share: % of the height, span: columns}]
 // A part only at certain hours: {app, hours: [5, 13]} = from 5:00 until 13:00, [15, 2] goes over midnight. The news in
 // the morning, the matches in the evening. No clock yet: every part counts as on.
 static bool inHours(JsonObjectConst b) {
@@ -103,6 +103,8 @@ void footballStart();
 uint32_t footballTick();
 void councilStart();
 uint32_t councilTick();
+void briefStart();
+uint32_t briefTick();
 void stocksStart();
 uint32_t stocksTick();
 void debugStart();
@@ -119,6 +121,7 @@ const App apps[] = {
     {"football", footballStart, footballTick, true},
     {"council", councilStart, councilTick, true},
     {"stocks", stocksStart, stocksTick, true},
+    {"brief", briefStart, briefTick, true},
     {"debug", debugStart, debugTick, true},
     {nullptr, nullptr, nullptr, false},
 };
@@ -132,12 +135,17 @@ static int rotation(bool rotates) {
 }
 
 // start or tick what is on the screen; several apps: each in its part (see partBegin()). Returns the ms until the next tick
+const char *partApp = nullptr;
+bool partHug = false, partLevel = false;
 static uint32_t runApps(bool start) {
   uint32_t ms = UINT32_MAX;
   for (int i = 0; i < nParts; i++) {
     static int used[PARTS]; // an {under: true} part follows the end of the one above it
-    partAfter = i && partUnder[i] ? used[i - 1] : 0, layUsed = 0;
+    partAfter = i && partUnder[i] ? used[i - 1] : 0;
     if (nParts > 1) partBegin(partFrom[i], partPct[i], partCol[i], partSpan[i], partCols, !strcmp(parts[i]->id, "flights"));
+    partHug = i + 1 < nParts && partUnder[i + 1]; // the part below sits right under it
+    partLevel = false;
+    layUsed = 0, partApp = parts[i]->id; // after partBegin(): it puts the part before this one in place and needs its layUsed
     if (start) parts[i]->start();
     else ms = min(ms, parts[i]->tick());
     if (layUsed) used[i] = layUsed;
@@ -173,15 +181,16 @@ static void layParts() {
   for (int i = 0; i < nParts; i++)
     if (!i || !partUnder[i]) f[nf++] = i;
   int rows = 0, c = partCols, first[PARTS];
+  const bool stretch = config["stretch"] | true; // false: a row's last part keeps its width, the rest of the row stays free
   for (int k = 0; k < nf; k++) {
     const int i = f[k], s = partSpan[i] < 1 || partSpan[i] > partCols ? partCols : partSpan[i];
     if (c + s > partCols) {
-      if (k) partSpan[f[k - 1]] += partCols - c;
+      if (k && stretch) partSpan[f[k - 1]] += partCols - c;
       first[rows++] = i, c = 0;
     }
     partRow[i] = rows - 1, partCol[i] = c, partSpan[i] = s, c += s;
   }
-  partSpan[f[nf - 1]] += partCols - c;
+  if (stretch) partSpan[f[nf - 1]] += partCols - c;
   int pct[PARTS], sum = 0;
   for (int r = 1; r < rows; r++) sum += pct[r] = min(constrain((int)partPct[first[r]], 10, 70), 80 - sum - 10 * (rows - 1 - r));
   pct[0] = 100 - sum;

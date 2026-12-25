@@ -51,6 +51,16 @@ const char *netTrouble();    // "NO WI-FI", "NO INTERNET" or nullptr
 bool charging();             // display.cpp
 extern bool asleep;          // power saver: the apps draw their "not live" view
 // config.lang "de": German on the panel (the apps that have both). L("today", "heute"); *L("", "d") = is it German
+// config.look "paper": the screen as a newspaper page (24.12.2026, for the Brussels frame: "wie ein Senior Designer"):
+// a masthead with the day, no black bars and grey bands, a part's name small under a rule, dotted lines between rows
+inline bool paperLook() { return !strcmp(config["look"] | "", "paper"); }
+// config.look "cards": every part a card with a round frame, a pictogram and its name ("Kacheln", like a phone's widgets)
+inline bool cardLook() { return !strcmp(config["look"] | "", "cards"); }
+#define CARD_PAD 6          // between a card's frame and what is in it
+#define CARD_GAP 6           // between two cards, both ways
+extern bool partLevel;       // cards: the card beside this one ends where this one ends (set by the app, e.g. the quotes)
+extern bool partHug;         // main.cpp: this card ends where its content ends, another one follows in the same cell
+extern const char *partApp;  // main.cpp: the app that draws now, for its pictogram
 inline const char *L(const char *en, const char *de) { return strcmp(config["lang"] | "en", "de") ? en : de; }
 
 // transit.cpp: Inter Bold text (sizes 0-5), also used by news.cpp. Draws in `ink`
@@ -96,4 +106,4 @@ struct App {
   bool rotates; // draws in the current orientation (epd width/height), not fixed 800x480
 };
 extern const App apps[];
-extern const uint8_t *const SANS[9]; // Inter Bold 9, 11, 14, 17, 20, 24 and 6, 40 and 60 ("*" to "H" only) (transit.cpp)
+extern const uint8_t *const SANS[11]; // Inter Bold 9, 11, 14, 17, 20, 24 and 6, 40 and 60 ("*" to "H" only), 7 and 8 (transit.cpp)

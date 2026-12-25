@@ -595,8 +595,10 @@ static void fetchInfos() {
 #include "fonts/Inter_Bold_6.h"
 #include "fonts/Inter_Bold_40.h" // figures only ("*" to "H")
 #include "fonts/Inter_Bold_60.h"
+#include "fonts/Inter_Bold_7.h" // 9, 10: the steps between 6 and 0 (made like the others, with bb_epaper's fontconvert from Inter Bold)
+#include "fonts/Inter_Bold_8.h"
 
-const uint8_t *const SANS[9] = {Inter_Bold_9, Inter_Bold_11, Inter_Bold_14, Inter_Bold_17, Inter_Bold_20, Inter_Bold_24, Inter_Bold_6, Inter_Bold_40, Inter_Bold_60};
+const uint8_t *const SANS[11] = {Inter_Bold_9, Inter_Bold_11, Inter_Bold_14, Inter_Bold_17, Inter_Bold_20, Inter_Bold_24, Inter_Bold_6, Inter_Bold_40, Inter_Bold_60, Inter_Bold_7, Inter_Bold_8};
 #define MARGIN LAY_MARGIN
 #define COL_GAP LAY_GAP
 #define SMALL 1 // station names

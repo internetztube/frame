@@ -54,7 +54,7 @@ static bool mine(const Match &m) {
   if (a.isNull() || !a.size() || m.league == NAT) return true;
   for (JsonVariantConst v : a) {
     const char *t = v | "";
-    if (*t && (strcasestr(m.home, t) || strcasestr(m.away, t))) return true;
+    if (*t == '=' ? !strcasecmp(m.home, t + 1) || !strcasecmp(m.away, t + 1) : *t && (strcasestr(m.home, t) || strcasestr(m.away, t))) return true; // "=Inter": the whole name, not Inter d'Escaldes
   }
   return false;
 }
@@ -273,7 +273,8 @@ static void render() {
   epd.fillScreen(paper);
   int x, w, lx, lw;
   laySpan(0, 1, x, w, lx, lw);
-  const int bottom = sh - my - FOOTER_H - reserveH() - 8 - BAND, f = 6, rh = cap(f) + 8;
+  const int bottom = sh - my - FOOTER_H - reserveH() - 8 - BAND;
+  int f = 0, rh = cap(0) + 9; // the readable size where the picked matches fit, the small one where they do not ("alles viel zu klein")
   const time_t now = time(nullptr);
   struct tm tn;
   localtime_r(&now, &tn);
@@ -285,7 +286,7 @@ static void render() {
   // what runs, the next config.football.next (5) matches and the last config.football.past (5) results, over all
   // competitions ("the last five and the coming five, nothing later"); too little height: the farthest ones go
   static int16_t rows[64], next[MAX_MATCHES], past[MAX_MATCHES];
-  const int room = min(64, max(0, (bottom - y) / rh));
+  const int room = 64; // cut to the height below, once the size is known
   int n = 0, b = 0, c = 0;
   for (int i = 0; i < count; i++) {
     const Match &m = matches[i];
@@ -301,7 +302,7 @@ static void render() {
   // config.football.always = ["Inter", "Bayern"]: their next match and their last result are there in any case
   for (JsonVariantConst v : config["football"]["always"].as<JsonArrayConst>()) {
     const char *t = v | "";
-    auto has = [&](int i) { return strcasestr(matches[i].home, t) || strcasestr(matches[i].away, t); };
+    auto has = [&](int i) { return *t == '=' ? !strcasecmp(matches[i].home, t + 1) || !strcasecmp(matches[i].away, t + 1) : strcasestr(matches[i].home, t) || strcasestr(matches[i].away, t); };
     auto add = [&](int16_t *list, int shown, int all) {
       for (int i = 0; i < all; i++)
         if (has(list[i])) {
@@ -313,13 +314,92 @@ static void render() {
     };
     if (*t) add(next, b, nb), add(past, c, nc);
   }
+  // config.football.split, a wide part: results (and what runs) left, what comes right ("die bereits stattgefundenen
+  // Spiele links und die künftigen rechts"), the day of a coming match on a line of its own
+  if ((config["football"]["split"] | false) && w >= 260) {
+    static int16_t left[32], right[32];
+    int nl = 0, nr = 0;
+    for (int i = 0; i < n; i++) (matches[rows[i]].state == PRE ? right[nr++] : left[nl++]) = rows[i]; // live ones and the "always" clubs
+    const int live0 = nl;
+    for (int i = 0; i < c && nl < 32; i++) left[nl++] = past[i];
+    for (int i = 0; i < b && nr < 32; i++) right[nr++] = next[i];
+    std::sort(left + live0, left + nl, [](int16_t p, int16_t q) { return matches[p].at > matches[q].at; }); // ponytail: an "always" result may be in twice if it is also among the last ones; add() checks rows only
+    nl = std::unique(left, left + nl) - left;
+    std::sort(right, right + nr, [](int16_t p, int16_t q) { return matches[p].at < matches[q].at; });
+    nr = std::unique(right, right + nr) - right;
+    f = 6, rh = cap(6) + 8; // always the small size: big type left long matches small beside it, and the free rows fill up anyway
+    const int fit = max(0, (bottom - y) / rh);
+    nl = min(nl, fit), nr = min(nr, fit);
+    // room left: older results and later matches fill it ("unten sind noch Zeilen frei")
+    for (int i = c; i < nc && nl < min(fit, 32); i++)
+      if (std::find(left, left + nl, past[i]) == left + nl) left[nl++] = past[i];
+    for (int i = b; i < nb && nr < min(fit, 32); i++)
+      if (std::find(right, right + nr, next[i]) == right + nr) right[nr++] = next[i];
+    std::sort(left + min(live0, nl), left + nl, [](int16_t p, int16_t q) { return matches[p].at > matches[q].at; });
+    std::sort(right, right + nr, [](int16_t p, int16_t q) { return matches[p].at < matches[q].at; });
+    const int cw = (w - 16) / 2, rx = x + w - cw;
+    auto game = [&](const Match &m, int gx, int gy, int gw) { // a match whole: a size smaller before a name is cut
+      char g[48];
+      snprintf(g, sizeof(g), "%s - %s", m.home, m.away);
+      text(g, textW(g, f) <= gw ? f : 6, gx, gy, gw);
+    };
+    const int top = y;
+    for (int i = 0, ly = y; i < nl; i++, ly += rh) {
+      const Match &m = matches[left[i]];
+      char score[12];
+      if (m.state == POST && m.note[0]) snprintf(score, sizeof(score), "%s", !strncmp(m.note, "Post", 4) ? L("postp.", "verl.") : !strncmp(m.note, "Canc", 4) ? L("canc.", "abg.") : m.note);
+      else snprintf(score, sizeof(score), "%d:%d", m.hs, m.as);
+      const int sw = textW(score, f) + 6;
+      if (m.state == IN && !asleep) { // this one runs: its score white on black
+        epd.fillRect(x + cw - sw - 1, ly + 2, sw + 1, rh - 3, BBEP_BLACK);
+        ink = BBEP_WHITE, tabular(score, f, x + cw - 3, ly + 4), ink = BBEP_BLACK;
+      } else tabular(score, f, x + cw, ly + 4);
+      game(m, x, ly + 4, cw - sw - 4);
+    }
+    int ry = y;
+    for (int i = 0; i < nr; i++, ry += rh) { // the day small in brackets behind the match ("keine eigene Zeile für das Datum")
+      const Match &m = matches[right[i]];
+      char g[48];
+      snprintf(g, sizeof(g), "%s - %s", m.home, m.away);
+      String day = "(" + dayOf(m, tn) + ")";
+      if (textW(g, f) + 6 + textW(day.c_str(), 6) > cw - 4 && day.indexOf(' ') > 0) day = "(" + day.substring(day.indexOf(' ') + 1); // too wide: the date without its weekday
+      const int gf = textW(g, f) + 6 + textW(day.c_str(), 6) <= cw - 4 ? f : 6;
+      text(g, gf, rx, ry + 4, cw);
+      text(day.c_str(), 6, rx + textW(g, gf) + 6, ry + 4 + (cap(gf) - cap(6)) / 2, cw);
+    }
+    y = max(y + nl * rh, ry);
+    if (nl || nr) epd.fillRect(x + cw + 8, top + 2, 1, y - top - 2, BBEP_BLACK);
+    else text(loaded ? L("No matches", "Keine Spiele") : L("Loading the matches ...", "Lade die Spiele ..."), 0, x, y + 5, w), y += lineH(0) + 5;
+    layEnd(0, 1, y + 1);
+    drawFooter();
+    show(true);
+    return;
+  }
   for (int i = 0; i < max(b, c); i++) {
     if (i < b && n < room) rows[n++] = next[i];
     if (i < c && n < room) rows[n++] = past[i];
   }
+  if (n > (bottom - y) / rh) f = 6, rh = cap(6) + 8;
+  n = min(n, max(0, (bottom - y) / rh)); // the last ones in are the farthest
   std::sort(rows, rows + n, [](int16_t p, int16_t q) { return matches[p].at != matches[q].at ? matches[p].at < matches[q].at : matches[p].league != matches[q].league ? matches[p].league < matches[q].league : p < q; });
-  int dayW = 0;
-  for (int i = 0; i < n; i++) dayW = max(dayW, textW(dayOf(matches[rows[i]], tn).c_str(), f));
+  // a narrow column (half the screen): no room for the day beside a match, so the day gets a line of its own and
+  // the list loses matches from both ends until days and matches fit
+  const bool narrow = w < 260;
+  // config.football.pastDays false: results without their day ("bei den vergangenen Spielen benötige ich nicht das Datum")
+  const bool pastDays = config["football"]["pastDays"] | true;
+  auto dayFor = [&](const Match &m) { return m.state == POST && !pastDays ? String() : dayOf(m, tn); };
+  auto days = [&](int from, int n) {
+    int d = 0;
+    String last;
+    for (int i = from; i < from + n; i++)
+      if (String day = dayFor(matches[rows[i]]); day != last) d += day.length() > 0, last = day;
+    return d;
+  };
+  int from = 0;
+  for (bool end = true; narrow && n > 1 && n + days(from, n) > (bottom - y) / rh; end = !end) end ? n-- : (from++, n--);
+  if (from) memmove(rows, rows + from, n * sizeof(rows[0]));
+  int dayW = narrow ? -10 : 0;
+  for (int i = 0; i < n && !narrow; i++) dayW = max(dayW, textW(dayFor(matches[rows[i]]).c_str(), f));
   // config.football.tags false: no sign for the competition ("irrelevant für mich")
   const bool tags = config["football"]["tags"] | true;
   // config.football.times false: no kick-off times ("benötige ich nicht"); the column stays while a match runs, for its minute
@@ -333,11 +413,12 @@ static void render() {
   String shown;
   for (int i = 0; i < n; i++) {
     const Match &m = matches[rows[i]];
-    const String day = dayOf(m, tn);
-    const int ty = y + 4;
+    const String day = dayFor(m);
+    int ty = y + 4;
     if (day != shown) { // a new day: its name once, a line above it
       if (i) layRule(0, 1, y);
-      text(day.c_str(), f, x, ty, dayW), shown = day;
+      text(day.c_str(), f, x, ty, narrow ? w : dayW), shown = day;
+      if (narrow && day.length()) y += rh, ty += rh;
     }
     struct tm t;
     localtime_r(&m.at, &t);

@@ -127,7 +127,8 @@ static void render() {
     epd.fillRect(cx, ry + 2, signW, rh - 5, BBEP_BLACK); // the line as a sign
     ink = BBEP_WHITE, text(rows[i].line, f, cx + (signW - textW(rows[i].line, f)) / 2, ry + 5, signW), ink = BBEP_BLACK;
     String ws = when(rows[i], both);
-    int tw = tabular(ws.c_str(), f, cx + cw, ry + 5), room = cw - signW - 8 - tw - 10, nf = f;
+    int tw = tabular(ws.c_str(), f, cx + cw, ry + 5), room = cw - signW - 8 - tw - 4, nf = f;
+    while (nf > 0 && textW(rows[i].to, nf) > room) nf--; // one long name: a size smaller, step by step
     if (textW(rows[i].to, nf) > room) nf = 6; // one long name: smaller, never cut
     char to[28];
     snprintf(to, sizeof(to), "%s", rows[i].to);

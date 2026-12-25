@@ -384,6 +384,42 @@ static void render() {
   show(true);
 }
 
+// App "brief": POLITICO's Brussels Playbook (fetchPlaybook()) as a part of its own, all day, beside another part: five
+// lines in the small type, whole or not at all. Every 30 min, after a failure every 5
+static Source pb;
+static void briefRender() {
+  into = &pb;
+  int sh = epd._bbep.height, mx, my;
+  matInset(mx, my);
+  ink = BBEP_BLACK, paper = BBEP_WHITE;
+  epd.fillScreen(paper);
+  int x, w, lx, lw;
+  laySpan(0, 1, x, w, lx, lw);
+  const int bottom = sh - my - FOOTER_H - reserveH() - 8 - BAND, f = 6, lh = cap(f) + 5;
+  int y = my;
+  y += layBar(0, 1, y, "Politico Playbook", pb.stand) + 2;
+  if (!count) text(L("Loading ...", "Lade ..."), f, x, y, w), y += lh + 7;
+  for (int i = 0, shown = 0; i < count; i++) {
+    const int used = wrap(titles[i].c_str(), f, x, y, w, 3, false);
+    if (y + used * lineH(f) > bottom) break;
+    if (shown++) layRule(0, 1, y - 5);
+    wrap(titles[i].c_str(), f, x, y, w, 3);
+    y += used * lineH(f) + 7;
+  }
+  layEnd(0, 1, reserveH() ? bottom + 2 : y - 5);
+  drawFooter();
+  show(true);
+}
+static void briefWork() {
+  into = &pb;
+  if (pb.fetchedAt && millis() - pb.fetchedAt < (count ? 1800000UL : 300000UL)) return;
+  struct tm t;
+  if (fetchPlaybook() && getLocalTime(&t, 0)) strftime(pb.stand, sizeof(pb.stand), "%H:%M", &t);
+  pb.fetchedAt = millis() | 1;
+}
+void briefStart() { briefWork(), briefRender(); }
+uint32_t briefTick() { return briefWork(), briefRender(), 60000; }
+
 void newsStart() { // a restart for another layout doesn't fetch again: the frame is deaf meanwhile
   pickSources();
   if (nSources == 1) work(true);
