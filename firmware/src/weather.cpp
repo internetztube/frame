@@ -14,6 +14,9 @@ static const float COLD_C[] = {0, 6, 12, 17, 22}; // felt temperature: coat with
 #define QUARTERS 8
 #define HOURS 12
 
+static float uv = 0, uv2 = 0; // today's and tomorrow's highest UV index
+static float uvBest = 0; // the highest in the hours ahead: the hour is only said while the day's peak is still to come
+static char uvAt[3] = ""; // the hour of today's highest, "" = none in the hours ahead
 static float temp, feels, wind, gust, lo, hi, dayMm, q[QUARTERS], h[HOURS], ht[HOURS];
 static int code = 0, prob[HOURS];
 static bool day = true;
@@ -21,14 +24,18 @@ static char qAt[QUARTERS][6], hAt[HOURS][3], rise[6] = "", set[6] = "", stand[6]
 static int nq = 0, nh = 0;
 static bool have = false;
 static float lo2 = 0, hi2 = 0; // tomorrow
+static int code2 = -1; // tomorrow's weather code
 static int prob2 = -1, aqi = -1; // tomorrow's chance of rain; the European air quality index, -1: none
 static uint32_t fetchedAt = 0;
 
 // config.weather.holidays "be": the next public holiday of Belgium that falls on a working day (Monday to Friday), after
 // today ("der nächste Feiertag, der auf einen Werktag fällt"). Fixed dates and the three that move with Easter
-static String nextHoliday() {
-  if (strcmp(config["weather"]["holidays"] | "", "be")) return "";
-  const time_t now = time(nullptr);
+// brief: the name shortened, for a line that would not fit otherwise
+static String nextHoliday(bool brief = false) {
+  const char *lands = config["weather"]["holidays"] | ""; // "be", "at" or "be,at": whose public holidays
+  const bool be = strstr(lands, "be"), at = strstr(lands, "at");
+  if (!be && !at) return "";
+  const time_t now = time(nullptr) + 86400L * (config["weather"]["ahead"] | 0); // config.weather.ahead: days from now, to look at a long name
   struct tm t;
   localtime_r(&now, &t);
   if (t.tm_year < 120) return ""; // no clock yet
@@ -44,13 +51,26 @@ static String nextHoliday() {
     e.tm_year = c.tm_year, e.tm_mon = em - 1, e.tm_mday = ed, e.tm_hour = 12;
     const int since = c.tm_yday - (mktime(&e), e.tm_yday); // days after Easter Sunday
     const int md = (c.tm_mon + 1) * 100 + c.tm_mday;
-    const char *name = md == 101 ? L("New Year", "Neujahr") : since == 1 ? L("Easter Monday", "Ostermontag") : md == 501 ? L("Labour Day", "Tag der Arbeit")
-                     : since == 39 ? L("Ascension", "Himmelfahrt") : since == 50 ? L("Whit Monday", "Pfingstmontag") : md == 721 ? L("National Day", "Nationalfeiertag")
-                     : md == 815 ? L("Assumption", "Mari\xC3\xA4 Himmelfahrt") : md == 1101 ? L("All Saints", "Allerheiligen") : md == 1111 ? L("Armistice Day", "Waffenstillstand")
-                     : md == 1225 ? L("Christmas", "Weihnachten") : nullptr;
+    // both countries: New Year, Easter Monday, 1 May, Ascension, Whit Monday, 15 August, All Saints, Christmas
+    const char *name = md == 101 ? L("New Year", "Neujahr") : since == 1 ? (brief ? L("Easter Mon.", "Ostermo.") : L("Easter Monday", "Ostermontag"))
+                     : md == 501 ? (brief ? L("1 May", "1. Mai") : L("Labour Day", "Tag der Arbeit")) : since == 39 ? (brief ? L("Ascens.", "Himmelf.") : L("Ascension", "Himmelfahrt"))
+                     : since == 50 ? (brief ? L("Whit Mon.", "Pfingstmo.") : L("Whit Monday", "Pfingstmontag"))
+                     : md == 815 ? (brief ? L("Assumpt.", "M. Himmelf.") : L("Assumption", "Mari\xC3\xA4 Himmelfahrt")) : md == 1101 ? (brief ? L("All Saints", "Allerheil.") : L("All Saints", "Allerheiligen"))
+                     : md == 1225 ? (brief ? L("Xmas", "Weihn.") : L("Christmas", "Weihnachten"))
+                     : md == 509 ? (brief ? L("Europe Day", "Europat.") : L("Europe Day", "Europatag")) : nullptr; // asked for; a day off at the EU institutions
+    const char *land = ""; // not said whose holiday it is ("das in Klammer AT braucht man nicht")
+    if (name && !be) { if (md == 501) name = brief ? L("1 May", "1. Mai") : L("State Holiday", "Staatsfeiertag"); }
+    if (!name && be) {
+      name = md == 721 ? (brief ? L("Nat. Day", "Nat.-Ftg.") : L("National Day", "Nationalfeiertag")) : md == 1111 ? (brief ? L("Armistice", "Waffenst.") : L("Armistice Day", "Waffenstillstand")) : nullptr;
+    }
+    if (!name && at) {
+      name = md == 106 ? (brief ? L("Epiphany", "Hl. 3 K\xC3\xB6n.") : L("Epiphany", "Hl. Drei K\xC3\xB6nige")) : since == 60 ? (brief ? L("Corpus Chr.", "Fronl.") : L("Corpus Christi", "Fronleichnam"))
+           : md == 1026 ? (brief ? L("Nat. Day", "Nat.-Ftg.") : L("National Day", "Nationalfeiertag")) : md == 1208 ? (brief ? L("Imm. Conc.", "M. Empf.") : L("Imm. Conception", "Mari\xC3\xA4 Empf\xC3\xA4ngnis"))
+           : md == 1226 ? (brief ? L("St Stephen", "Stefanit.") : L("St Stephen", "Stefanitag")) : nullptr;
+    }
     if (!name) continue;
-    char out[48];
-    snprintf(out, sizeof(out), *L("", "d") ? "%s %d.%d. %s" : "%s %d/%d %s", WD[*L("", "d") ? 1 : 0][c.tm_wday], *L("", "d") ? c.tm_mday : c.tm_mon + 1, *L("", "d") ? c.tm_mon + 1 : c.tm_mday, name);
+    char out[64];
+    snprintf(out, sizeof(out), *L("", "d") ? "%s %d.%d. %s%s" : "%s %d/%d %s%s", WD[*L("", "d") ? 1 : 0][c.tm_wday], *L("", "d") ? c.tm_mday : c.tm_mon + 1, *L("", "d") ? c.tm_mon + 1 : c.tm_mday, name, land);
     return out;
   }
   return "";
@@ -149,8 +169,8 @@ static bool fetch() {
   snprintf(url, sizeof(url),
            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,"
            "wind_speed_10m,wind_gusts_10m,weather_code,is_day&minutely_15=precipitation&forecast_minutely_15=%d"
-           "&hourly=precipitation,precipitation_probability,temperature_2m&forecast_hours=%d"
-           "&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&forecast_days=2&timezone=auto",
+           "&hourly=precipitation,precipitation_probability,temperature_2m,uv_index&forecast_hours=%d"
+           "&daily=uv_index_max,weather_code,sunrise,sunset,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&forecast_days=2&timezone=auto",
            (float)(config["weather"]["lat"] | 50.8275f), (float)(config["weather"]["lon"] | 4.372f), QUARTERS, HOURS);
   WiFiClientSecure tls;
   tls.setInsecure(); // public read-only data
@@ -168,8 +188,13 @@ static bool fetch() {
   wind = c["wind_speed_10m"] | 0.0f, gust = c["wind_gusts_10m"] | 0.0f;
   code = c["weather_code"] | 0, day = (c["is_day"] | 1) != 0;
   dayMm = doc["daily"]["precipitation_sum"][0] | 0.0f;
+  uv = doc["daily"]["uv_index_max"][0] | 0.0f, uv2 = doc["daily"]["uv_index_max"][1] | 0.0f, uvAt[0] = 0;
+  float best = 0; // the hour of the highest UV index in the hours ahead (none at night)
+  uvBest = 0;
+  for (int i = 0; i < HOURS; i++)
+    if (float u = doc["hourly"]["uv_index"][i] | 0.0f; u > best) uvBest = best = u, snprintf(uvAt, sizeof(uvAt), "%.2s", (doc["hourly"]["time"][i] | "") + 11);
   lo2 = doc["daily"]["temperature_2m_min"][1] | 0.0f, hi2 = doc["daily"]["temperature_2m_max"][1] | 0.0f;
-  prob2 = doc["daily"]["precipitation_probability_max"][1] | -1;
+  prob2 = doc["daily"]["precipitation_probability_max"][1] | -1, code2 = doc["daily"]["weather_code"][1] | -1;
   lo = doc["daily"]["temperature_2m_min"][0] | temp, hi = doc["daily"]["temperature_2m_max"][0] | temp;
   auto clock = [](const char *iso, char *out, int n) { snprintf(out, n, "%s", strlen(iso) >= 16 ? iso + 11 : ""); }; // "2026-12-21T18:45"
   nq = nh = 0;
@@ -217,8 +242,8 @@ static String outlook(bool &bike) {
 }
 
 // the sky in a word or two (WMO weather codes)
-static const char *sky() {
-  switch ((int)(config["weather"]["test"] | code)) { // config.weather.test: a weather code to look at its words on the panel
+static const char *skyOf(int code, bool day) {
+  switch (code) {
     case 0: return day ? L("Sunny", "Sonnig") : L("Clear", "Klar");
     case 1: return L("Mostly clear", "Meist klar");
     case 2: return L("Partly cloudy", "Teils bewölkt");
@@ -234,6 +259,18 @@ static const char *sky() {
     default: return code >= 95 ? L("Thunderstorm", "Gewitter") : "";
   }
 }
+// the same in a word, for a line that must not get smaller type ("dann kürze eben diese Spezifizierung ab")
+static const char *skyBrief(int code) {
+  switch (code) {
+    case 1: return L("Clear", "Klar");
+    case 2: return L("Cloudy", "Wolkig");
+    case 51: case 53: case 55: return L("Drizzle", "Niesel");
+    case 61: case 80: case 63: case 81: case 65: case 82: return L("Rain", "Regen");
+    case 71: case 85: case 73: case 75: case 77: case 86: return L("Snow", "Schnee");
+    default: return skyOf(code, true);
+  }
+}
+static const char *sky() { return skyOf(config["weather"]["test"] | code, day); } // config.weather.test: a weather code to look at its words on the panel
 
 // what to put on: by how it feels, plus rain within the next two hours, plus the dark
 static String wear(bool bike) {
@@ -254,8 +291,9 @@ static void render() {
   epd.fillScreen(paper);
   int x, w, lx, lw;
   laySpan(0, 1, x, w, lx, lw);
+  w -= partStepW; // an L-shaped card: its head is narrower, see below
   const int bottom = sh - my - FOOTER_H - reserveH() - 8 - BAND;
-  int y = my;
+  int y = my, headEnd = 0, lineY = 0; // headEnd: where the date and time end, lineY: where the lines below the figure start
   y += layBar(0, 1, y, config["weather"]["name"] | L("Weather", "Wetter"), stand) + 10;
   const char *title = config["weather"]["title"] | "";
   if (*title) { // config.weather.title: a small line right at the top, its last word ("live") smaller; the time then stands beside the temperature
@@ -263,8 +301,12 @@ static void render() {
     const int sp = t.lastIndexOf(' ');
     const String head = sp < 0 ? t : t.substring(0, sp);
     const String tail = sp < 0 ? String() : t.substring(sp + 1);
-    const int hf = textW(head.c_str(), 1) + 6 + textW(tail.c_str(), 6) <= w ? 1 : 0; // bigger where it fits
-    const int ty = y - 7, hw = text(head.c_str(), hf, x, ty, w);
+    auto headFits = [&](int c) { return textW(head.c_str(), c) + 6 + textW(tail.c_str(), 6) <= w; };
+    const int hf = headFits(1) ? 1 : 0; // "schreibe Place Flagey größer" (26.12., was size 0 in the L-shaped card) // an L-shaped card: the title small, the date below it bigger ("Place Flagey kleiner und die zweite Zeile größer") // bigger where it fits; an L-shaped card: title and date fill its head
+    // the place white on black, like a line's sign ("Place Flagey weiße Schrift auf schwarzem Hintergrund")
+    const int ty = y - 7, hw = textW(head.c_str(), hf) + 10;
+    epd.fillRect(x, ty - 4, hw, cap(hf) + 10, BBEP_BLACK);
+    ink = BBEP_WHITE, text(head.c_str(), hf, x + 5, ty, w), ink = BBEP_BLACK;
     if (sp >= 0) text(tail.c_str(), 6, x + hw + 6, ty + cap(hf) - cap(6), w - hw - 6);
     y = ty + cap(hf) + 8;
     struct tm now;
@@ -272,22 +314,44 @@ static void render() {
       static const char *const DAYS[2][7] = {{"Sun,", "Mon,", "Tue,", "Wed,", "Thu,", "Fri,", "Sat,"}, {"So.,", "Mo.,", "Di.,", "Mi.,", "Do.,", "Fr.,", "Sa.,"}};
       char date[40];
       int n = snprintf(date, sizeof(date), "%s %d.%d.", DAYS[*L("", "d") ? 1 : 0][now.tm_wday], now.tm_mday, now.tm_mon + 1);
-      if (!asleep) strftime(date + n, sizeof(date) - n, " - %H:%M", &now);
+      char clock[8] = ""; // the time apart: bigger, further right, no dash ("entferne den Bindestrich ... rücke die Uhrzeit weiter nach rechts und mache sie größer")
+      if (!asleep) strftime(clock, sizeof(clock), "%H:%M", &now);
+      (void)n;
       // one size for every day: the biggest in which the longest weekday still fits the line ("niemals ein Zeilenumbruch")
       int df = 6;
-      for (int c : {0, 10, 9}) {
-        bool fits = true;
-        for (int d = 0; d < 7 && fits; d++) {
-          char probe[40];
-          snprintf(probe, sizeof(probe), "%s 30.12.%s", DAYS[*L("", "d") ? 1 : 0][d], asleep ? "" : " - 00:00");
-          fits = textW(probe, c) <= w;
+      int tf = 2; // the time's size: the date as big as it gets first, then the biggest time beside it ("Uhrzeit größer")
+      for (int t : {5, 4, 3, 2}) { // the time as big as it gets, then the biggest date beside it ("Uhrzeit größer")
+        bool found = false;
+        for (int c : {1, 0}) {
+          bool fits = true;
+          for (int d = 0; d < 7 && fits; d++) { // every weekday, or the sizes change with the day
+            char probe[40];
+            snprintf(probe, sizeof(probe), "%s 30.12.", DAYS[*L("", "d") ? 1 : 0][d]);
+            fits = textW(probe, c) + (asleep ? 0 : (partStepW ? 0 : 6) /* the L-shaped card: the time stands lower than the date, they may come close */ + textW("00:00", t)) <= w - 12; // the time stays clear of the frame
+          }
+          if (fits) { df = c, tf = t, found = true; break; }
         }
-        if (fits) { df = c; break; }
-        else Serial.printf("weather: date line too wide in size %d (%d px)\n", c, w);
+        if (found) break;
       }
-      text(date, df, x, y, w), y += cap(df) + 14; // a little air above the figure
+      int dy = partStepW ? 3 : 0; // the L-shaped card: the date a little lower ("Datum bisschen weiter unten")
+      headEnd = y + cap(df);
+      if (*clock) { // a size bigger than the date, on its baseline, at the right edge of the head
+        const int cf = tf,
+           cx = x + w - 12 - textW(clock, cf) /* clear of the frame */, cy = !partStepW ? y + cap(df) - cap(cf) + 17
+           // the L-shaped card: the same air between the title, the time, the figure and the lines below it ("immer gleicher
+           // Abstand zwischen live und Uhrzeit sowie Uhrzeit und Temperatur"); 58: the figure's height
+           : ty + cap(hf) + (max(y + cap(df) + 14, partStepY + 2) + cap(8) + 12 - ty - cap(hf) - cap(cf) - 58) / 3;
+        text(clock, cf, cx, cy, textW(clock, cf) + 4), text(clock, cf, cx + 1, cy, textW(clock, cf) + 4);
+        headEnd = cy + cap(cf);
+        if (partStepW) dy = cy + (cap(cf) - cap(df)) / 2 - y; // at half the height of the time ("Datum auf mittiger Höhe der Uhrzeit")
+      }
+      text(date, df, x, y + dy, w + 6), text(date, df, x + 1, y + dy, w + 6);
+      y += cap(df) + 14; // twice, a pixel apart: heavier ("größer und fetter"; there is one weight only) // a little air above the figure
     }
   }
+  // an L-shaped card: the figure and all below start under the bend, where the card is wide ("dass die Temperaturanzeige
+  // und bedeckt etc. vollständig unter die Rundung des Ls passen")
+  if (partStepW) y = max(y, partStepY + 2), w += partStepW; // close under the bend: less air between the date and the figure
   if (!have) text(L("Waiting for the weather ...", "Warte auf das Wetter ..."), 2, x, y, w);
   else {
     bool bike;
@@ -304,25 +368,38 @@ static void render() {
     };
     // the temperature huge, beside it the sky and today's span, the answer as a sign at the right edge
     char t[8];
-    snprintf(t, sizeof(t), "%d", (int)lroundf(temp));
+    snprintf(t, sizeof(t), "%d", (int)lroundf(config["weather"]["testT"] | temp)); // config.weather.testT: a temperature to look at
     const char *sign = bike ? L("BIKE", "RAD") : L("WALK", "GEHEN");
     int f = 8, sf = 4, pad = 10;
     bool narrow = textW(t, f) + 190 + textW(sign, sf) + 2 * pad > w; // no room beside the number: the sky goes below
     if (textW(t, f) + 20 + textW(sign, sf) + 2 * pad + 12 > w) f = 7, sf = 2, pad = 7;
-    int tw = text(t, f, x, y, w), r = max(3, cap(f) / 9);
-    epd.drawCircle(x + tw + r + 4, y + r, r, ink), epd.drawCircle(x + tw + r + 4, y + r, r - 1, ink); // the fonts have no degree sign
-    if (f == 8) epd.drawCircle(x + tw + r + 4, y + r, r - 2, ink);
+    // the L-shaped card: the lines below never move, whatever the figure's size (33 is wider than 10 and gets the smaller one:
+    // "egal, welche Temperatur"), and the figure stands half way between the time and them ("immer gleich viel Abstand")
+    if (partStepW) lineY = y + cap(8) + 8, y = headEnd ? headEnd + (lineY + 4 - headEnd - (f == 8 ? 58 : 54) /* the figures' height as measured on the panel, cap() is off for these two */) / 2 : lineY - 8 - cap(f);
+    const int fy = y;
+    int tw = text(t, f, x, fy, w), r = max(3, cap(f) / 9);
+    epd.drawCircle(x + tw + r - 4, fy + r, r, ink), epd.drawCircle(x + tw + r - 4, fy + r, r - 1, ink); // the fonts have no degree sign
+    if (f == 8) epd.drawCircle(x + tw + r - 4, fy + r, r - 2, ink);
     int sw = textW(sign, sf) + 2 * pad, shh = cap(sf) + 2 * pad;
     if (*title) { // the sky in words right of the temperature, as big as fits
       const int sx = x + tw + 2 * r + 14, room = x + w - sx;
       // one word: the biggest size in which it fits; two words ("Leichter Regen", "Teils bewölkt"): one below the
       // other, so the type stays big ("ich möchte nicht, dass die Schrift zu klein wird")
+      // config.weather.feels false: no line with the felt temperature and the span, today's high tiny at the figure's foot
+      // instead ("ganz klein, rechts neben der großen Temperaturanzeige, die Höchsttemperatur")
+      const bool top = !(config["weather"]["feels"] | true);
+      const int high = top ? cap(0) + 14 : 0, avail = cap(f) - high;
+      if (top) {
+        char m[16];
+        snprintf(m, sizeof(m), "max. %d\xC2\xB0", (int)lroundf(hi));
+        text(m, 0, x + tw + 5, y + cap(f) - cap(0) - 7, x + w - (x + tw + 5)); // close to the figure, a little above its foot ("mehr bei der großen Temperaturanzeige")
+      }
       String one = sky(), two;
       if (const int sp = one.indexOf(' '); sp > 0) two = one.substring(sp + 1), one = one.substring(0, sp);
       int kf = 6;
       for (int c : {2, 1, 0, 10, 9})
-        if (max(textW(one.c_str(), c), textW(two.c_str(), c)) <= room && (!two.length() || 2 * cap(c) + 8 <= cap(f))) { kf = c; break; }
-      const int th = two.length() ? 2 * cap(kf) + 8 : cap(kf), ky = y + (cap(f) - th) / 2; // at half the height of the figure
+        if (max(textW(one.c_str(), c), textW(two.c_str(), c)) <= room && (!two.length() || 2 * cap(c) + 8 <= avail)) { kf = c; break; }
+      const int th = two.length() ? 2 * cap(kf) + 8 : cap(kf), ky = y + max(0, (avail - th) / 2) + 3; // at half the height of the figure (of what the high leaves)
       text(one.c_str(), kf, sx, ky, room);
       if (two.length()) text(two.c_str(), kf, sx, ky + cap(kf) + 8, room);
     }
@@ -336,7 +413,7 @@ static void render() {
       text(sky(), textW(sky(), 3) <= tw2 ? 3 : 2, tx, y + 2, tw2);
       wrap(line, 0, tx, y + cap(3) + 16, tw2, 2);
     }
-    y += max(cap(f), shh) + 8;
+    y = lineY ? lineY : y + max(cap(f), shh) + 8;
     if (narrow && !*title) say(sky(), {2, 1}, 0);
     const bool wearing = config["weather"]["wear"] | true;
     if (narrow && wearing) say(line, {0, 6}, 4);
@@ -347,18 +424,30 @@ static void render() {
     int peak = 0;
     for (int i = 1; i < nh; i++)
       if (h[i] > h[peak]) peak = i;
-    if (nh && h[peak] >= WET_H_MM) snprintf(most, sizeof(most), L("Most rain at %s:00", "Meister Regen um %s Uhr"), hAt[peak]);
+    if (nh && h[peak] <= 0) // no amount in any hour: the hour with the highest chance ("sobald mehr als 0 %, fehlt die Uhrzeit")
+      for (int i = 1; i < nh; i++)
+        if (prob[i] > prob[peak]) peak = i;
+    if (nh && (h[peak] > 0 || prob[peak] > 0)) snprintf(most, sizeof(most), L(" %s:00,", " %s Uhr,"), hAt[peak]); // goes into the rain line ("61 %, 22 Uhr, 0,9 mm")
     if (config["weather"]["wear"] | true) say(wear(bike).c_str(), {2, 1, 0, 6}, 2);
     else {
       char sun[40]; // the sun right below the felt temperature ("direkt unter jene Zeile")
       snprintf(sun, sizeof(sun), L("Sun %s - %s", "Sonne %s - %s"), rise, set); // a dash, not "bis" (asked for)
-      char risk[40]; // the highest chance of rain of the next twelve hours ("Regenrisiko in Prozent")
+      if (partStepW) y += 4; // the L-shaped card ends with its neighbours: the lines stand nearer its foot ("vergrößere den Abstand zwischen der Temperatur und den Zeilen")
+      char risk[64]; // the highest chance of rain of the next twelve hours ("Regenrisiko in Prozent")
       int top = 0;
       for (int i = 0; i < nh; i++) top = max(top, prob[i]);
       // rain and wind as pictograms, no gusts, both in one line ("ersetze das Wort Regen durch ein Regensymbol ... streiche
       // Böen ... nimm den Wind rauf in die Zeile zum Regen"): \x01 = a drop, \x02 = wind
-      snprintf(risk, sizeof(risk), "\x01 %d %%, %.1f mm  \x02 %d %s", top, dayMm, (int)lroundf(wind), L("km/h", "kmh")); // the whole day's amount
-      if (*L("", "d")) for (char *c = strchr(risk, ','); c && (c = strchr(c, '.'));) *c = ','; // decimal comma
+      snprintf(risk, sizeof(risk), "\x01 %d %%,%s %.1f mm  \x02 %d %s", top, most, dayMm, (int)lroundf(wind), L("km/h", "kmh")); // the whole day's amount
+      if (*L("", "d")) for (char *c = strrchr(risk, ','); c && (c = strchr(c, '.'));) *c = ','; // decimal comma (after the last comma: the amount)
+      // no chance of rain at all: the UV index and the hour of its peak instead, no amount ("dann bitte die UV-Belastung
+      // angeben mit der Uhrzeit, wann sie am höchsten ist"); config.weather.dry: as if, to look at it
+      const bool dry = config["weather"]["dry"] | false;
+      if (top == 0 || dry) {
+        char at[16] = "";
+        if (*uvAt && uvBest >= uv - 0.5f) snprintf(at, sizeof(at), L(", %s:00", ", %s Uhr"), uvAt);
+        snprintf(risk, sizeof(risk), "UV %d%s  \x02 %d %s", (int)lroundf(uv), at, (int)lroundf(wind), L("km/h", "kmh"));
+      }
       // a line with pictograms in it: its width, drawn if asked
       auto rich = [&](const char *t, int f, int px, int py, bool draw) {
         const int hh = cap(f), x0 = px;
@@ -402,34 +491,52 @@ static void render() {
         if (y + cap(f) + 4 > bottom) return;
         rich(t, f, x, y, true), y += cap(f) + 7;
       };
+      const bool feel = config["weather"]["feels"] | true, sunny = config["weather"]["sun"] | true; // both lines can go ("brauche ich nicht")
       int lf = 6; // the lines in one size: the biggest in which none of them breaks
       for (int c : {0, 10, 9})
-        if (max(max(textW(line, c), textW(sun, c)), rich(risk, c, 0, 0, false)) <= w) { lf = c; break; }
-      if (narrow) put(line, lf);
+        if (c == 0 && partStepW) continue; // the L-shaped card: never the big size, its height must not change with the words (a short line made the row taller and the headlines smaller)
+        else if (max(max(feel ? textW(line, c) : 0, sunny ? textW(sun, c) : 0), rich(risk, c, 0, 0, false)) <= w) { lf = c; break; }
+      if (narrow && feel) put(line, lf);
       put(risk, lf);
-      put(sun, lf);
-      if (*most) put(most, lf);
+      if (sunny) put(sun, lf);
       // config.weather.tomorrow: tomorrow in one line; config.weather.air: the air in a word (European index: up to 20 good,
       // 40 fair, 60 moderate, 80 poor, 100 very poor). Both a size smaller rather than broken
       auto fit = [&](const char *t) {
         int c = lf;
         for (int k : {lf, 9, 6})
           if (rich(t, k, 0, 0, false) <= w) { c = k; break; }
-        put(t, c);
+        put(t, c), y += cap(lf) - cap(c); // a line in smaller type takes the same height: the card must not change with the words ("dass die Beschreibung die Fenstergröße nicht beeinflusst")
       };
-      char more[48];
+      char more[96];
       if ((config["weather"]["air"] | false) && aqi >= 0) {
         snprintf(more, sizeof(more), L("Air %s (index %d)", "Luft %s (Index %d)"), aqi <= 20 ? L("good", "gut") : aqi <= 40 ? L("fair", "ordentlich") : aqi <= 60 ? L("moderate", "m\xC3\xA4\xC3\x9Fig") : aqi <= 80 ? L("poor", "schlecht") : L("very poor", "sehr schlecht"), aqi);
         fit(more);
       }
-      if ((config["weather"]["tomorrow"] | false) || *(config["weather"]["holidays"] | "")) y += 8; // air between today and what comes ("größerer Abstand")
+      if ((config["weather"]["tomorrow"] | false) || *(config["weather"]["holidays"] | "")) y += 2; // air between today and what comes ("größerer Abstand")
       if ((config["weather"]["tomorrow"] | false) && prob2 >= 0) {
-        snprintf(more, sizeof(more), L("Tomorrow %d\xC2\xB0 to %d\xC2\xB0, rain %d %%", "Morgen %d\xC2\xB0 - %d\xC2\xB0, \x01 %d %%"), (int)lroundf(lo2), (int)lroundf(hi2), prob2);
+        // tomorrow's sky in words too ("wie das Wetter beschrieben wird"); config.weather.test2: a code to look at
+        const int c2 = config["weather"]["test2"] | code2;
+        for (int v = 0; v < 2; v++) { // in the size of the lines above, whatever the words: too long -> one word for it
+          const char *sky2 = v ? skyBrief(c2) : skyOf(c2, true);
+          if (prob2 == 0 || (config["weather"]["dry"] | false)) // no rain tomorrow: its UV index instead
+            snprintf(more, sizeof(more), L("Tomorrow: %d\xC2\xB0, UV %d%s%s", "Morgen: %d\xC2\xB0, UV %d%s%s"), (int)lroundf(hi2), (int)lroundf(uv2), *sky2 ? ", " : "", sky2);
+          else snprintf(more, sizeof(more), L("Tomorrow: %d\xC2\xB0, \x01 %d %%%s%s", "Morgen: %d\xC2\xB0, \x01 %d %%%s%s"), (int)lroundf(hi2), prob2, *sky2 ? ", " : "", sky2);
+          if (rich(more, lf, 0, 0, false) <= w) break;
+        }
         fit(more);
       }
-      String free = nextHoliday(); // "Fr. 1.1. Neujahr | Gipfel: 21.1."
-      if (*euco) free += String(free.length() ? " | " : "") + L("Summit: ", "Gipfel: ") + euco;
-      if (free.length()) fit(free.c_str());
+      // "Fr. 1.1. Neujahr | Gipfel: 21.1.", always one line: a long holiday gets its short name, then the summit becomes
+      // "ER" ("wenn es wirklich nicht anders geht"), and only then the tiny type
+      // config.weather.foot (landscape): this line goes into the footer at the very bottom instead ("in die ganz unterste Zeile, wo jetzt auch die Uhrzeit steht")
+      const bool foot = (config["weather"]["foot"] | false) && (int)(config["rotation"] | 270) % 180 == 0;
+      String free;
+      for (int v = 0, done = 0; v < 3 && !done; v++) { // a size smaller comes before a shorter word
+        free = nextHoliday(v > 0);
+        if (*euco) free += String(free.length() ? " | " : "") + (v == 2 ? L("EC: ", "ER: ") : L("Summit: ", "Gipfel: ")) + euco;
+        done = !free.length() || (foot ? textW(free.c_str(), 6) <= 330 : textW(free.c_str(), 9) <= w);
+      }
+      snprintf(footNote, sizeof(footNote), "%s", foot ? free.c_str() : "");
+      if (free.length() && !foot) fit(free.c_str());
       if (*alert) { // an official warning: white on black, it must be seen
         int c = 6;
         for (int k : {lf, 9})

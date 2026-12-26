@@ -6,7 +6,7 @@
 #include <WiFiClientSecure.h>
 #include "frame.h"
 
-#define FETCH_MS 300000
+#define FETCH_MS 60000 // "gerne jede Minute"
 #define MAX_ITEMS 24
 #define FEED_ITEMS 12 // of a feed: its stories are long, the download stops there
 #define MAX_SOURCES 4
@@ -81,7 +81,12 @@ static bool fetchFeed(const char *url) {
   if (code == 200) {
     String buf;
     auto &in = http.getStream();
-    for (uint32_t last = millis(); n < FEED_ITEMS && (http.connected() || in.available()) && millis() - last < 8000;) {
+    // with sections picked and a limit: one story of every section among those shown ("immer mindestens eine aus Inland und
+    // eine aus Wirtschaft"), so read on (orf.at's feed is small) and remember each story's section
+    const int shown = config["news"]["max"] | 0, limit = shown && config["news"]["only"].size() ? MAX_ITEMS : FEED_ITEMS;
+    uint8_t sec[MAX_ITEMS] = {};
+    int nSec = 0;
+    for (uint32_t last = millis(); n < limit && (http.connected() || in.available()) && millis() - last < 8000;) {
       char chunk[512];
       int got = in.available() ? in.readBytes(chunk, min<int>(in.available(), sizeof(chunk))) : 0;
       if (got <= 0) { delay(5); continue; }
@@ -99,17 +104,86 @@ static bool fetchFeed(const char *url) {
           if (end < 0) { buf.remove(0, item); break; }
           const String it = buf.substring(b, end);
           bool keep = false;
-          for (JsonVariantConst v : only)
+          nSec = 0;
+          for (JsonVariantConst v : only) {
+            if (!keep) sec[n] = nSec;
+            nSec++;
             keep |= it.indexOf(String("<dc:subject>") + (v | "?") + "<") >= 0 || it.indexOf(String("<category>") + (v | "?") + "<") >= 0;
+          }
           if (!keep) { buf.remove(0, end); continue; }
         }
         String t = buf.substring(a + 7, b);
         t.replace("<![CDATA[", ""), t.replace("]]>", "");
         t = plain(t);
         t.replace("\xE2\x80\x99", "'"), t.replace("\xE2\x80\x98", "'"); // the fonts turn curly quotes into "
-        if (t.length() && n < FEED_ITEMS) titles[n++] = t;
+        if (t.length() && n < limit) titles[n++] = t;
         buf.remove(0, b);
       }
+    }
+    // a section with no story in the feed (20 stories, on a holiday none from "Inland"): the newest one of that section
+    // of orf.at's front page (its ticker is sorted by section and reaches further back), looked up every 5 min
+    // (100 kB, and what it adds is older anyway); if that fails its last one seen stays (in RAM)
+    static String keptOf[8];
+    static uint32_t pageAt = 0;
+    bool missing = false;
+    for (int j = 0; shown && j < min(nSec, 8); j++) {
+      int at = -1;
+      for (int i = 0; i < n && at < 0; i++) if (sec[i] == j) at = i;
+      if (at >= 0) keptOf[j] = titles[at];
+      else missing = true;
+    }
+    String page;
+    if (missing && strstr(url, "rss.orf.at") && (!pageAt || millis() - pageAt >= 290000UL)) {
+      http.end(), buf = String(); // one TLS connection at a time
+      HTTPClient h2;
+      h2.begin(tls, "https://orf.at/");
+      h2.setTimeout(8000);
+      const int c2 = h2.GET();
+      page = c2 == 200 ? h2.getString() : "";
+      netResult(c2 == 200);
+      h2.end();
+      if (c2 == 200) pageAt = millis() | 1;
+    }
+    for (int j = 0; shown && j < min(nSec, 8); j++) {
+      bool has = false;
+      for (int i = 0; i < n; i++) has |= sec[i] == j;
+      if (has) continue;
+      String cls = config["news"]["only"][j] | "";
+      cls.toLowerCase();
+      cls = "class=\"ticker-ressort " + cls + "\"";
+      const int at = page.indexOf(cls), end = at < 0 ? -1 : page.indexOf("class=\"ticker-ressort ", at + 10);
+      const int hl = at < 0 ? -1 : page.indexOf("class=\"ticker-story-headline\"", at);
+      if (hl >= 0 && (end < 0 || hl < end)) {
+        const int a = page.indexOf("<a ", hl), b = a < 0 ? -1 : page.indexOf("</a>", a);
+        if (b > 0) keptOf[j] = plain(page.substring(page.indexOf('>', a) + 1, b));
+      }
+      if (keptOf[j].length() && n < MAX_ITEMS) titles[n] = keptOf[j], sec[n++] = j;
+    }
+    // config.news.quota = [3, 1, 1]: so many of each section of config.news.only, the newest ones ("3 Außenpolitik, eine
+    // Innenpolitik und eine Wirtschaft"); they come first in the feed's order, the others stay behind them as a reserve
+    if (JsonArrayConst quota = config["news"]["quota"]; quota.size() && shown) {
+      int left[8] = {}, m = 0;
+      for (int j = 0; j < 8; j++) left[j] = quota[j] | 0;
+      String t2[MAX_ITEMS];
+      uint8_t s2[MAX_ITEMS];
+      bool pick[MAX_ITEMS] = {};
+      for (int i = 0; i < n; i++)
+        if (left[sec[i] & 7] > 0) left[sec[i] & 7]--, pick[i] = true;
+      for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < n; i++)
+          if (pick[i] == !pass) t2[m] = titles[i], s2[m++] = sec[i];
+      for (int i = 0; i < n; i++) titles[i] = t2[i], sec[i] = s2[i];
+    }
+    // a section that is not among the first `shown`: its newest story takes the place of the oldest story of a section that has two
+    // among the first config.news.min of them, when that is fewer: a headline over two lines leaves room for one fewer
+    const int win = min<int>(shown, config["news"]["min"] | shown);
+    for (int j = 0; win && j < nSec && n > win; j++) {
+      int have[8] = {}, from = -1;
+      for (int i = 0; i < win; i++) have[sec[i] & 7]++;
+      for (int i = win; i < n && from < 0; i++) if (sec[i] == j) from = i;
+      if (have[j & 7] || from < 0) continue;
+      for (int i = win - 1; i >= 0; i--)
+        if (have[sec[i] & 7] > 1) { std::swap(titles[i], titles[from]), std::swap(sec[i], sec[from]); break; } // swapped, not lost: it may still be the fifth
     }
   }
   http.end();
@@ -342,13 +416,13 @@ static void render() {
   epd.fillScreen(paper);
   int margin, w, lx, lw; // the layout system: a bar, rows with rules, a band at the end
   laySpan(0, 1, margin, w, lx, lw);
-  const int bottom = sh - my - FOOTER_H - reserveH() - 8 - BAND;
+  const int bottom = sh - my - FOOTER_H - reserveH() - (cardLook() ? CARD_PAD + CARD_GAP - 4 : 8 + BAND); // a card has no band below: its rows go down to the frame
   int y = my;
   const int rank[] = {1, 0, 0, 0, 0, 0, 2}; // sizes 1 > 0 > 6 (Inter 11: "smaller, I want to see more")
   int f = (config["news"]["small"] | false) || nSources > 1 ? ((config["news"]["min"] | 0) && nSources > 1 ? 6 : 0) : 1; // config.news.small: the smaller type, more headlines. All alike: the size the longest word allows; several sources: more of each
   for (int k = 0; k < nSources; k++) {
     into = &sources[k];
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < min<int>(count, config["news"]["max"] | 99); i++) // only those that can be shown decide the size
       if (int s = sizeFor(titles[i], w); s >= 0 && rank[s] > rank[f]) f = s;
   }
   // config.news.min = 5: at least that many whole headlines, in smaller type if it takes that ("mindestens 5 gleichzeitig")
@@ -357,7 +431,7 @@ static void render() {
     into = &sources[0];
     for (int i = 0; i < count; i++) {
       const int used = wrap(titles[i].c_str(), f, margin, yy, w, 8, false);
-      if (yy + used * lineH(f) > bottom) break;
+      if (yy + (used - 1) * lineH(f) + cap(f) + 3 > bottom) break; // the last line needs its letters, not a whole line of air
       yy += used * lineH(f) + 9, n++;
     }
     return n;
@@ -373,7 +447,7 @@ static void render() {
       const int lines = 8; // never cut a headline: a whole one fewer instead
       if (sizeFor(titles[i], w) < 0) continue;
       int used = wrap(titles[i].c_str(), f, margin, y, w, lines, false); // only whole headlines: measure first
-      if (y + used * lineH(f) > end) break;
+      if (y + (used - 1) * lineH(f) + cap(f) + 3 > end || shown >= (int)(config["news"]["max"] | 99)) break; // config.news.max: not more than that ("reduziere die Anzahl der Nachrichten auf 5")
       if (shown++) layRule(0, 1, y - 7);
       wrap(titles[i].c_str(), f, margin, y, w, lines);
       y += used * lineH(f) + 9;

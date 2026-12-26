@@ -87,6 +87,12 @@ void laySpan(int i, int n, int &x, int &w, int &lx, int &lw); // the column's te
 int layBar(int i, int n, int y, const char *title, const char *value = nullptr); // a part's head; the height to its first row
 void layRule(int i, int n, int y);                                                // between rows
 extern int layUsed;   // where the last layEnd() ended: how much of its height an app used
+void partTrim(int w); // display.cpp: the part that draws now is only that wide, at the right of its place (before it draws); unlike partShrink() nobody takes what it gives up
+void partShrink(int w); // display.cpp: the part that draws now is only that wide, at the right of its columns (before it draws)
+extern char footNote[64]; // display.cpp: a line an app wants in the footer, between the battery and the time ("" = none)
+extern int partStepW, partStepY; // the part that draws now is an L: wider by partStepW px at its right, but only from its own y partStepY down (0: a rectangle)
+extern int partSplit; // set by the app that draws: its card is two cards, split at this x of its own screen (0: one card)
+extern int partNarrow; // set before partBegin(): this part is that many % narrower than its columns (config.<app>.narrow)
 extern int partAfter; // set before partBegin(): this part goes right below that y of the part before it (0: its own place)
 int layEnd(int i, int n, int y);                                                  // below a part's last row; its height
 void layColRule(int n, int y, int h);                                             // between columns

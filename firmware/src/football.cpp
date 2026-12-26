@@ -298,7 +298,7 @@ static void render() {
   std::sort(next, next + b, [](int16_t p, int16_t q) { return matches[p].at < matches[q].at; });
   std::sort(past, past + c, [](int16_t p, int16_t q) { return matches[p].at > matches[q].at; });
   const int nb = b, nc = c;
-  b = min(b, (int)(config["football"]["next"] | 5)), c = min(c, (int)(config["football"]["past"] | 5));
+  b = constrain((int)(config["football"]["next"] | 5), 0, b), c = constrain((int)(config["football"]["past"] | 5), 0, c); // a negative setting must not become an index
   // config.football.always = ["Inter", "Bayern"]: their next match and their last result are there in any case
   for (JsonVariantConst v : config["football"]["always"].as<JsonArrayConst>()) {
     const char *t = v | "";
@@ -319,7 +319,10 @@ static void render() {
   if ((config["football"]["split"] | false) && w >= 260) {
     static int16_t left[32], right[32];
     int nl = 0, nr = 0;
-    for (int i = 0; i < n; i++) (matches[rows[i]].state == PRE ? right[nr++] : left[nl++]) = rows[i]; // live ones and the "always" clubs
+    for (int i = 0; i < n; i++) { // live ones and the "always" clubs; rows[] holds up to 64, these two 32 each
+      if (matches[rows[i]].state == PRE) { if (nr < 32) right[nr++] = rows[i]; }
+      else if (nl < 32) left[nl++] = rows[i];
+    }
     const int live0 = nl;
     for (int i = 0; i < c && nl < 32; i++) left[nl++] = past[i];
     for (int i = 0; i < b && nr < 32; i++) right[nr++] = next[i];

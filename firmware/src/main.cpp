@@ -102,6 +102,8 @@ uint32_t stibTick();
 void footballStart();
 uint32_t footballTick();
 void councilStart();
+void standingsStart();
+uint32_t standingsTick();
 uint32_t councilTick();
 void briefStart();
 uint32_t briefTick();
@@ -120,6 +122,7 @@ const App apps[] = {
     {"stib", stibStart, stibTick, true},
     {"football", footballStart, footballTick, true},
     {"council", councilStart, councilTick, true},
+    {"table", standingsStart, standingsTick, true},
     {"stocks", stocksStart, stocksTick, true},
     {"brief", briefStart, briefTick, true},
     {"debug", debugStart, debugTick, true},
@@ -142,6 +145,7 @@ static uint32_t runApps(bool start) {
   for (int i = 0; i < nParts; i++) {
     static int used[PARTS]; // an {under: true} part follows the end of the one above it
     partAfter = i && partUnder[i] ? used[i - 1] : 0;
+    partNarrow = config[parts[i]->id]["narrow"] | 0; // "mach das Fenster ein bisschen schmäler"
     if (nParts > 1) partBegin(partFrom[i], partPct[i], partCol[i], partSpan[i], partCols, !strcmp(parts[i]->id, "flights"));
     partHug = i + 1 < nParts && partUnder[i + 1]; // the part below sits right under it
     partLevel = false;
@@ -214,9 +218,12 @@ void startApp() {
   for (const App *a = apps; a->id; a++)
     if (!strcmp(a->id, id)) app = a;
   // more apps on the same screen: all must redraw by themselves and share (not the home card), each once
-  nParts = 1, parts[0] = app, partSpan[0] = config["span"] | 0, partPct[0] = 0, partUnder[0] = 0;
+  // config.belowWide (+ config.spanWide): another arrangement of the parts for the frame lying on its side
+  // ("eine zweite Version, horizontal, wenn ich den Frame umlegen möchte"); without it landscape uses config.below too
+  const bool wide = (int)(config["rotation"] | 270) % 180 == 0 && config["belowWide"].is<JsonArrayConst>();
+  nParts = 1, parts[0] = app, partSpan[0] = wide ? config["spanWide"] | 0 : config["span"] | 0, partPct[0] = 0, partUnder[0] = 0;
   String names = app->id;
-  for (JsonObjectConst b : config["below"].as<JsonArrayConst>())
+  for (JsonObjectConst b : (wide ? config["belowWide"] : config["below"]).as<JsonArrayConst>())
     for (const App *a = apps; a->id; a++) {
       bool twice = false;
       for (int i = 0; i < nParts; i++) twice |= parts[i] == a;
@@ -630,6 +637,9 @@ void setup() {
     if (stillStopped()) sleepStopped();
     stopped = RUN;
   }
+  // everything over 512 bytes (JSON, pages, long strings) goes to the PSRAM: saving the settings left the internal heap in
+  // pieces of 30 kB and every TLS connection failed after it ("SSL - Memory allocation failed", 26.12.2026)
+  if (psramFound()) heap_caps_malloc_extmem_enable(512);
   Serial.begin(115200);
   Serial.setTimeout(50);
   while (!Serial && millis() < 3000) delay(10); // give the USB console a chance to catch boot logs

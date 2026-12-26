@@ -119,6 +119,8 @@ void matInset(int &x, int &y) {
 // belongs in `kept`. After the last one the whole of `kept` goes on the panel with one footer. Works because every app
 // lays itself out from matInset() and the width down to "footer minus reserveH()". An app that didn't redraw keeps
 // its old picture.
+int partNarrow = 0, partSplit = 0, partStepW = 0, partStepY = 0;
+static int gave = 0, gaveY = 0; // what partTrim() left free last time and from which y of the picture: the first part of the row grows into it, as an L
 static int partX = 0, partW = 0, partY = 0, partH = 0, partTopY = 0, fullH = 0;
 static bool partL = false, partR = false, partShown = false, partPartial = true, anyShown = false, allPartial = true;
 static uint8_t kept[FRAME_BYTES];
@@ -146,7 +148,7 @@ static void drawMast() {
   epd.fillRect(mx, my + cap(3) + 10, w - 2 * mx, 3, ink);
 }
 int reserveH() { return part && !partClip ? partRoom() - partH + (cardLook() ? CARD_GAP + CARD_PAD - 8 - BAND : 0) : 0; } // cards: room for the frame and the gap below
-static struct { int x0, x1, y0, y1, need; } beside; // the card at the left of the row being drawn
+static struct { int x0, x1, y0, y1, need, step, sy; } beside; // the card at the left of the row being drawn
 static int rowEnd = 0; // cards: where the next row starts when the one above ended early
 static void partKeep() {
   if (!part) return;
@@ -154,11 +156,15 @@ static void partKeep() {
   const uint8_t *src = (const uint8_t *)epd.getBuffer();
   auto get = [&](int x, int y) { return (src[(y + sy) * sp + (x >> 3)] & (0x80 >> (x & 7))) != 0; };
   auto put = [&](int x, int y, bool white) {
+    if (x < 0 || y < 0 || x >= fullW || y >= fullH) return; // never outside the picture
     uint8_t *d = kept + y * dp + (x >> 3), m = 0x80 >> (x & 7);
     *d = white ? *d | m : *d & ~m;
   };
+  // a card with another one under it clears its whole cell, but below its own end not what a neighbour reaches into (the L-shaped card)
+  const int rows = cardLook() && partHug && layUsed > top && !partClip ? min(partH, layUsed - top) : partH;
   for (int y = top; partShown && y < top + partH; y++) {
-    for (int x = 0; x < partW; x++) put(partX + x, y + partY, get(x, y));
+    for (int x = y < top + rows ? 0 : min(gave, partW); x < partW; x++) // below its card: not the strip the L-shaped neighbour reaches into
+      if (!partStepW || x < partW - partStepW || y >= partStepY) put(partX + x, y + partY, get(x, y)); // an L: its upper right belongs to the neighbour
     if (partClip) continue;
     // bars and rules go on to the panel's edge, under the passepartout; a line between two columns
     for (int x = 0; partL && x < partX; x++) put(x, y + partY, get(0, y));
@@ -171,16 +177,32 @@ static void partKeep() {
     const int x0 = partX + mx, x1 = partX + partW - mx - 1, y0 = partY + top, full = partY + top + partH - CARD_GAP, r = 9;
     const int need = layUsed > top + 40 ? min(partY + layUsed - CARD_GAP, full) : full; // where its content ends
     int y1 = partHug ? need : full;
-    auto frame = [&](int x0, int x1, int y0, int y1) {
+    // step > 0: an L, the frame is narrower by `step` px above the y `sy`
+    auto frame = [&](int x0, int x1, int y0, int y1, int step = 0, int sy = 0) {
       for (int k = 0; k < 2; k++) {
-        const int a = x0 + k, b = x1 - k, c = y0 + k, d = y1 - k, q = r - k;
-        for (int x = a + q; x <= b - q; x++) put(x, c, false), put(x, d, false);
-        for (int y = c + q; y <= d - q; y++) put(a, y, false), put(b, y, false);
-        for (int i = 0; i <= q; i++) { // the corners: a quarter circle each
-          const int j = (int)lroundf(sqrtf((float)(q * q - i * i)));
-          put(a + q - i, c + q - j, false), put(a + q - j, c + q - i, false), put(b - q + i, c + q - j, false), put(b - q + j, c + q - i, false);
-          put(a + q - i, d - q + j, false), put(a + q - j, d - q + i, false), put(b - q + i, d - q + j, false), put(b - q + j, d - q + i, false);
+        const int a = x0 + k, b = x1 - k, c = y0 + k, d = y1 - k, q = r - k, e = b - step, f = sy + k; // e: the right edge of the head, f: the step
+        auto arc = [&](int cx, int cy, int sx, int syy, int q) {
+          for (int i = 0; i <= q; i++) {
+            const int j = (int)lroundf(sqrtf((float)(q * q - i * i)));
+            put(cx + sx * i, cy + syy * j, false), put(cx + sx * j, cy + syy * i, false);
+          }
+        };
+        for (int x = a + q; x <= (step ? e : b) - q; x++) put(x, c, false);
+        for (int x = a + q; x <= b - q; x++) put(x, d, false);
+        for (int y = c + q; y <= d - q; y++) put(a, y, false);
+        arc(a + q, c + q, -1, -1, q), arc(a + q, d - q, -1, 1, q), arc(b - q, d - q, 1, 1, q);
+        if (!step) {
+          for (int y = c + q; y <= d - q; y++) put(b, y, false);
+          arc(b - q, c + q, 1, -1, q);
+          continue;
         }
+        const int in = r + k; // the inner corner is a curve too ("keine Ecke"): around a point in the notch, so the inner line has the bigger radius
+        arc(e - q, c + q, 1, -1, q);
+        for (int y = c + q; y <= f - in; y++) put(e, y, false);
+        arc(e + in, f - in, -1, 1, in);
+        for (int x = e + in; x <= b - q; x++) put(x, f, false);
+        arc(b - q, f + q, 1, -1, q);
+        for (int y = f + q; y <= d - q; y++) put(b, y, false);
       }
     };
     // Two cards side by side end on one line ("nicht eines weiter nach unten als das andere"): the right one says so
@@ -191,22 +213,53 @@ static void partKeep() {
         for (int y = y1 - r; y <= beside.y1; y++)
           for (int x = beside.x0; x <= beside.x1; x++)
             if (y > y1 || x < beside.x0 + 2 || x > beside.x1 - 2) put(x, y, true);
-        frame(beside.x0, beside.x1, beside.y0, y1);
+        frame(beside.x0, beside.x1, beside.y0, y1, beside.step, beside.sy);
       }
       rowEnd = y1 + CARD_GAP;
     }
-    if (partL && !partR) beside = {x0, x1, y0, y1, need};
+    else if (!partL && !partHug && rowEnd) { // a third card in that row (landscape): it ends on the same line, unless it holds more
+      y1 = min(full, max(need, rowEnd - CARD_GAP));
+      rowEnd = max(rowEnd, y1 + CARD_GAP);
+    }
+    if (partL && !partR) beside = {x0, x1, y0, y1, need, partStepW, partY + partStepY};
     else if (partL) beside = {0, 0, 0, 0, 0};
-    frame(x0, x1, y0, y1);
+    if (partSplit > 0 && partX + partSplit > x0 + 30 && partX + partSplit < x1 - 30) frame(x0, partX + partSplit - CARD_GAP / 2 - 1, y0, y1), frame(partX + partSplit + CARD_GAP / 2, x1, y0, y1);
+    else frame(x0, x1, y0, y1, partStepW, partY + partStepY);
   }
+  partSplit = 0;
   if (partShown) anyShown = true, allPartial &= partPartial;
   epd._bbep.width = fullW, epd._bbep.height = fullH;
   part = fullW = 0;
 }
-void partReset() { memset(kept, 0xFF, sizeof(kept)); }
+// what the part right of the first one gave up last time: the first one takes it ("verbreitere das Wetterfenster nach rechts")
+#define ROWS 5 // as many as there are parts
+static int freedW[ROWS], freedY[ROWS]; // what a part gave up of its columns (partShrink()), by the row it is in
+static int &freedAt(int y) { // that row's entry (a free one if it has none)
+  int k = 0;
+  for (int i = ROWS - 1; i >= 0; i--)
+    if (freedW[i] && freedY[i] == y) return freedW[i];
+    else if (!freedW[i]) k = i;
+  return freedY[k] = y, freedW[k];
+}
+
+void partReset() { memset(kept, 0xFF, sizeof(kept)), beside = {0, 0, 0, 0, 0}, rowEnd = 0, memset(freedW, 0, sizeof(freedW)), gave = 0; } // a new layout: no card of the old one left
 // The app that draws next gets `pct` % of the height, `fromPct` % down from the top, and `span` of the `cols` columns
 // from column `col`. clip: the map, which gets width and height of its area as its screen. pct 0: all have drawn,
 // put them on the panel
+void partTrim(int w) {
+  if (!part || partClip || w < 60 || w >= partW) return;
+  gave = partW - w, gaveY = partY;
+  partX += partW - w, partW = w, partL = false; // at the right ("beide Kursfenster nach rechts")
+  epd._bbep.width = partW;
+}
+
+void partShrink(int w) {
+  if (!part || partClip || w < 60 || w >= partW) return;
+  freedAt(partY) = partW - w;
+  partX += partW - w, partW = w, partL = false;
+  epd._bbep.width = partW;
+}
+
 void partBegin(int fromPct, int pct, int col, int span, int cols, bool clip) {
   partKeep();
   if (!pct) {
@@ -217,14 +270,34 @@ void partBegin(int fromPct, int pct, int col, int span, int cols, bool clip) {
   int mx, my;
   matInset(mx, my);
   const int room = partRoom(), w = epd._bbep.width, x0 = max(0, mx - PART_PAD), colW = (w - 2 * x0) / cols;
-  const int prevY = partY;
+  const int prevY = partY, prevX = partX, prevW = partW;
+  const bool prevL = partL, prevR = partR;
   partY = room * fromPct / 100, partH = fromPct + pct >= 100 ? room - partY : room * (fromPct + pct) / 100 - partY;
   partY += mastH();
   if (partAfter && prevY + partAfter - my < partY) partH += partY - (prevY + partAfter - my), partY = prevY + partAfter - my; // closes the gap below a part that didn't need its height
+  if (col == 0 && !partAfter) beside = {0, 0, 0, 0, 0}; // a new row (the part before is in place by now): no card of the old row beside it
   if (rowEnd && !partAfter && col == 0 && rowEnd - my < partY) partH += partY - (rowEnd - my), partY = rowEnd - my;
-  rowEnd = 0;
+  { // the other parts of a row start where its first one does, also when that moved up
+    static int rowAt = -1, rowY = 0, rowH = 0;
+    const int at = room * fromPct / 100;
+    if (col == 0 && !partAfter) rowAt = at, rowY = partY, rowH = partH;
+    else if (!partAfter && at == rowAt) partY = rowY, partH = rowH;
+  }
+  if (col == 0) rowEnd = 0; // used; kept for the other cards of the same row
   partL = col == 0, partR = col + span >= cols;
   partX = partL && partR ? 0 : x0 + col * colW, partW = partL && partR ? w : span * colW;
+  if (partAfter && prevW > 0 && !clip) partX = prevX, partW = prevW, partL = prevL, partR = prevR; // under a part: as wide as that one, also when it shrank ("immer so breit wie das Fenster mit den Öffis")
+  partStepW = partStepY = 0;
+  if (col > 0 && !partAfter) freedAt(partY) = 0; // it says so again when it draws
+  else if (col > 0) gave = 0; // the part under it too
+  else if (col == 0 && !clip && !(partL && partR) && !partAfter) {
+    partW += freedAt(partY); // of its own row only: two rows may each have a part that shrinks
+    if (gave > 0 && cardLook() && gaveY + my - partY > 40) partW += gave, partStepW = gave, partStepY = gaveY + my - partY; // an L: wider below the neighbour
+  }
+  if (partNarrow > 0 && !clip && !(partL && partR)) { // at the right of its columns, the rest stays free ("das gesamte Fenster nach rechts schieben")
+    const int cut = partW * min(partNarrow, 60) / 100;
+    partX += cut, partW -= cut, partL = false;
+  }
   partTopY = my, fullH = epd._bbep.height;
   if (clip) { // the map: a screen of its own, as wide as the other parts' content (2 mm inside the passepartout's window:
     // right at its edge the passepartout cut the map off), whole bytes
@@ -512,6 +585,8 @@ static void smallPrint() { // over a map: battery and note, bottom right
 }
 
 // a line over the whole width, below it: battery left, the control panel's address in the middle, the rest right
+char footNote[64] = "";
+
 void drawFooter() {
   if (part) return;
   if (config["app"] == "flights" && !composing) return smallPrint(); // the map alone: no footer bar over it
@@ -527,7 +602,8 @@ void drawFooter() {
   }
   String note = footerNote(), ip = WiFi.localIP().toString();
   struct tm now;
-  if ((config["clock"] | false) && !asleep && getLocalTime(&now, 0)) { // config.clock: the time in the middle (not asleep: it would stand still), the address stays with the state
+  if (*footNote) text(footNote, f, (w - textW(footNote, f)) / 2, y, w); // config.weather.foot: the next holiday and summit in the middle, instead of the time (the weather card has it)
+  else if ((config["clock"] | false) && !asleep && getLocalTime(&now, 0)) { // config.clock: the time in the middle (not asleep: it would stand still), the address stays with the state
     char hm[6];
     strftime(hm, sizeof(hm), "%H:%M", &now);
     tabular(hm, 0, (w + textW("00:00", 0)) / 2, y - 2);

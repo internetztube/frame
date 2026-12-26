@@ -188,6 +188,16 @@ Serial commands: `app <id>`, `mat` (passepartout outline for gluing, stays until
   bottom of their cell when another row follows (`reserveH()` > 0), so neighbours end level (owner: the weather must end exactly
   with the quotes). `layParts()`: football gets a whole row like the headlines and the map; weight 3 for departures, map, football
   and headlines, 2 for the rest.
+- Brussels frame in landscape (25./26.12.2026, branch `brussels-dashboard`, a one-off for its owner: not for `main` as it is). All set
+  with `PUT /api/config`, no editor. `config.belowWide` / `spanWide` = the parts in landscape. The weather card is L-shaped around the
+  departures (`partStepW/partStepY`), cards hand width to their neighbour (`partShrink()`, `partTrim()`, `partSplit`): both only right
+  from the second drawing pass after a restart. Portrait unchecked since, probably broken: keep `rotation` 0 on that frame.
+  New: `standings.cpp` (app "table": Serie A / Bundesliga in turn, top 4 and the foot, live table while matches run),
+  `stocks[].cost/also/price`, `stocksSplit`, `stocksNarrow`, `news.max/min/quota` (so many per section, a missing section from
+  orf.at's front page), `weather.foot` (holiday and summit in the footer), `weather.testT/test/test2/dry` (values to look at on the
+  panel), `stib.only[].point` (a line at a platform = a direction, whatever terminus it runs to that day; an entry without `line` only renames).
+- `heap_caps_malloc_extmem_enable(512)` in `setup()` (26.12.2026): saving the settings left the internal heap in 30 kB pieces and every
+  TLS connection failed after it. `/api/status` has `heapMax` (biggest free block).
 - Web UI, top of the page: the frame as it hangs (the picture cropped to the passepartout's window, the areas on top). Tap an
   area: the card below says what it shows, that app's settings follow (the others are hidden). "Move up" / "Move down" and the orange handle move an
   area to another one's place, the others move on (swapping was "not good": ORF couldn't just go to the top; pointer events, also by touch; arrow keys). `flow()` / `arrange()` in `main.ts` mirror `layParts()`.

@@ -49,7 +49,7 @@ int layBar(int i, int n, int y, const char *title, const char *value) {
   for (JsonVariantConst v : config["noTitle"].as<JsonArrayConst>())
     if (cardLook() && partApp && v == partApp) return 2 + CARD_PAD;
   if (cardLook()) { // pictogram, name, the value small at the right; the frame comes from partKeep()
-    const int ty = y + 6 + CARD_PAD, ix = i == 0 && partApp ? 24 : 0;
+    const int ty = y + 6 + CARD_PAD, ix = i == 0 && partApp && 24 + textW(title, 0) <= w ? 24 : 0; // no room for both: the name without its pictogram, never cut
     if (ix) pictogram(partApp, x, ty + cap(0) / 2 - 8);
     const int vw = value && *value && ix + textW(title, 0) + 12 + textW(value, 6) <= w ? textW(value, 6) : 0;
     if (vw) text(value, 6, x + w - vw, ty + cap(0) - cap(6), vw);

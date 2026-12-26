@@ -87,6 +87,7 @@ void webInit() {
     doc["rssi"] = WiFi.RSSI();
     doc["uptime"] = millis() / 1000;
     doc["heap"] = ESP.getFreeHeap();
+    doc["heapMax"] = ESP.getMaxAllocHeap(); // TLS needs ~50 kB in one piece
     doc["psram"] = ESP.getFreePsram();
     doc["fr24Credits"] = fr24CreditsToday(); // counted by the board, since 00:00 UTC
     doc["battery"] = batteryPct();           // -1: none
